@@ -2,6 +2,7 @@
 import { SaveSyncManager } from './services/save-sync-manager.service.js';
 import { RomCacheService } from './services/rom-cache.service.js';
 import { generateJoinQrSvg } from './services/netplay-coordinator.service.js';
+import { FavoritesService } from './services/favorites.service.js';
 
 // State
 let allGames = [];
@@ -9,10 +10,12 @@ let currentFilter = 'all';
 let currentGenre = 'all';
 let filterPtBrOnly = false;
 let filterMultiplayerOnly = false;
+let filterFavoritesOnly = false;
 let currentSearch = '';
 let activeRunningGame = null;
 let currentSaveSyncManager = null;
 const romCache = new RomCacheService();
+const favoritesService = new FavoritesService();
 
 // DOM Elements
 const catalogView = document.getElementById('catalog-view');
@@ -20,6 +23,8 @@ const playerView = document.getElementById('player-view');
 const gameGrid = document.getElementById('game-grid');
 const searchInput = document.getElementById('search-input');
 const systemFilters = document.getElementById('system-filters');
+const filterChipFavorites = document.getElementById('filter-chip-favorites');
+const favCounter = document.getElementById('fav-counter');
 const filterChipPtbr = document.getElementById('filter-chip-ptbr');
 const filterChipMultiplayer = document.getElementById('filter-chip-multiplayer');
 const genreSelect = document.getElementById('genre-select');
@@ -49,6 +54,7 @@ const detailsYear = document.getElementById('details-year');
 const detailsDeveloper = document.getElementById('details-developer');
 const detailsDesc = document.getElementById('details-desc');
 const btnDetailsPlay = document.getElementById('btn-details-play');
+const btnDetailsFav = document.getElementById('btn-details-fav');
 let selectedDetailsGame = null;
 
 // Settings Modal Elements
@@ -129,24 +135,28 @@ function renderGames() {
     const matchesPtBr = !filterPtBrOnly || isPt;
 
     const matchesMulti = !filterMultiplayerOnly || (game.players && game.players >= 2);
+    const matchesFav = !filterFavoritesOnly || favoritesService.isFavorite(game.id);
 
     const q = currentSearch.toLowerCase().trim();
-    if (!q) return matchesSystem && matchesGenre && matchesPtBr && matchesMulti;
+    if (!q) return matchesSystem && matchesGenre && matchesPtBr && matchesMulti && matchesFav;
 
     const matchesTitle = game.title.toLowerCase().includes(q);
     const matchesGenreText = game.genre && game.genre.toLowerCase().includes(q);
     const matchesDev = game.developer && game.developer.toLowerCase().includes(q);
     const matchesYear = game.releaseDate && game.releaseDate.includes(q);
 
-    return matchesSystem && matchesGenre && matchesPtBr && matchesMulti && (matchesTitle || matchesGenreText || matchesDev || matchesYear);
+    return matchesSystem && matchesGenre && matchesPtBr && matchesMulti && matchesFav && (matchesTitle || matchesGenreText || matchesDev || matchesYear);
   });
 
   gameCounter.textContent = `${filtered.length} jogos encontrados (${allGames.length} no total)`;
+  if (favCounter) {
+    favCounter.textContent = `(${favoritesService.getFavoritesCount()})`;
+  }
 
   if (filtered.length === 0) {
     gameGrid.innerHTML = `
       <div style="grid-column: 1/-1; text-align: center; padding: 40px; color: var(--text-muted);">
-        Nenhum jogo encontrado para os filtros selecionados.
+        ${filterFavoritesOnly ? 'Nenhum jogo adicionado aos favoritos ainda. Clique na estrelinha (☆) de qualquer jogo para favoritá-lo!' : 'Nenhum jogo encontrado para os filtros selecionados.'}
       </div>
     `;
     return;
@@ -161,6 +171,15 @@ function renderGames() {
     const isPt = game.language === 'pt-br' || /(\b|_|-)(brazil|brasil|portugu[eê]s|t-por|pt-br)(\b|_|-)/i.test(game.fileName + ' ' + (game.title || ''));
     const ptbrBadge = isPt ? '<span class="badge-ptbr" title="Jogo Traduzido para Português">🇧🇷 PT-BR</span>' : '';
     const playersBadge = (game.players && game.players >= 2) ? `<span class="badge-multiplayer" title="Multijogador ${game.players} Jogadores">👥 ${game.players}P</span>` : '';
+
+    const isFav = favoritesService.isFavorite(game.id);
+    const favIcon = isFav ? '⭐' : '☆';
+    const favTitle = isFav ? 'Remover dos Favoritos' : 'Adicionar aos Favoritos';
+    const favBtnHtml = `
+      <button class="btn-card-fav ${isFav ? 'is-fav' : ''}" data-id="${escapeHtml(game.id)}" title="${favTitle}">
+        ${favIcon}
+      </button>
+    `;
 
     const coverHtml = game.boxartUrl ? `
       <img class="card-cover" src="${escapeHtml(game.boxartUrl)}" alt="${escapeHtml(game.title)}" loading="lazy" onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';">
@@ -179,6 +198,7 @@ function renderGames() {
       <div class="game-card" data-id="${escapeHtml(game.id)}">
         <div class="card-media">
           ${coverHtml}
+          ${favBtnHtml}
           <div class="card-top-badges">
             <span class="sys-badge badge-${game.system}">${game.system}</span>
             <span class="file-size-badge">${sizeText}</span>
@@ -206,6 +226,25 @@ function renderGames() {
       </div>
     `;
   }).join('');
+
+  // Attach card favorite toggle handlers
+  document.querySelectorAll('.btn-card-fav').forEach(btn => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const id = e.currentTarget.dataset.id;
+      if (!id) return;
+      const isNowFav = favoritesService.toggleFavorite(id);
+      e.currentTarget.classList.toggle('is-fav', isNowFav);
+      e.currentTarget.textContent = isNowFav ? '⭐' : '☆';
+      e.currentTarget.title = isNowFav ? 'Remover dos Favoritos' : 'Adicionar aos Favoritos';
+      if (favCounter) {
+        favCounter.textContent = `(${favoritesService.getFavoritesCount()})`;
+      }
+      if (filterFavoritesOnly) {
+        renderGames();
+      }
+    });
+  });
 
   // Attach card & button click handlers
   document.querySelectorAll('.btn-play').forEach(btn => {
@@ -259,8 +298,27 @@ function openGameDetails(game) {
     detailsCover.style.display = 'none';
   }
 
+  updateDetailsFavButton();
   gameDetailsModal.classList.remove('hidden');
 }
+
+function updateDetailsFavButton() {
+  if (!selectedDetailsGame || !btnDetailsFav) return;
+  const isFav = favoritesService.isFavorite(selectedDetailsGame.id);
+  btnDetailsFav.textContent = isFav ? '⭐ Favoritado' : '☆ Favoritar';
+  btnDetailsFav.title = isFav ? 'Remover dos Favoritos' : 'Adicionar aos Favoritos';
+  btnDetailsFav.classList.toggle('is-fav', isFav);
+}
+
+btnDetailsFav?.addEventListener('click', () => {
+  if (!selectedDetailsGame) return;
+  favoritesService.toggleFavorite(selectedDetailsGame.id);
+  updateDetailsFavButton();
+  if (favCounter) {
+    favCounter.textContent = `(${favoritesService.getFavoritesCount()})`;
+  }
+  renderGames();
+});
 
 btnDetailsClose.addEventListener('click', () => {
   gameDetailsModal.classList.add('hidden');
@@ -537,6 +595,12 @@ btnCopyLink.addEventListener('click', () => {
 // 8. Filters & Search Listeners
 searchInput.addEventListener('input', (e) => {
   currentSearch = e.target.value;
+  renderGames();
+});
+
+filterChipFavorites?.addEventListener('click', () => {
+  filterFavoritesOnly = !filterFavoritesOnly;
+  filterChipFavorites.classList.toggle('active', filterFavoritesOnly);
   renderGames();
 });
 

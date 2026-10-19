@@ -54,6 +54,7 @@
           <button class="filter-btn" data-system="n64">N64</button>
         </div>
         <div class="filter-chips-bar" id="extra-filters">
+          <button class="filter-chip" id="filter-chip-favorites" data-filter="favorites">⭐ Favoritos <span id="fav-counter" class="fav-count-pill">(0)</span></button>
           <button class="filter-chip" id="filter-chip-ptbr" data-filter="ptbr">🇧🇷 Traduzidos PT-BR</button>
           <button class="filter-chip" id="filter-chip-multiplayer" data-filter="multiplayer">👥 2P+ Multijogador</button>
           <select id="genre-select" class="genre-select-dropdown">
@@ -128,6 +129,7 @@
             </div>
             <p id="details-desc" class="details-description">Sinopse não disponível.</p>
             <div class="details-actions">
+              <button id="btn-details-fav" class="btn btn-secondary btn-lg" title="Favoritar Jogo">⭐ Favoritar</button>
               <button id="btn-details-play" class="btn btn-primary btn-lg">▶ Iniciar Jogo</button>
             </div>
           </div>

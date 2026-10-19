@@ -225,6 +225,19 @@ body {
   box-shadow: 0 0 10px rgba(0, 242, 254, 0.25);
 }
 
+#filter-chip-favorites.active {
+  background: rgba(245, 158, 11, 0.15);
+  color: #f59e0b;
+  border-color: #f59e0b;
+  box-shadow: 0 0 10px rgba(245, 158, 11, 0.25);
+}
+
+.fav-count-pill {
+  font-size: 0.75rem;
+  opacity: 0.85;
+  margin-left: 2px;
+}
+
 .genre-select-dropdown,
 .form-select {
   padding: 6px 14px;
@@ -383,6 +396,41 @@ body {
   color: #fff;
   padding: 3px 6px;
   border-radius: 4px;
+}
+
+.btn-card-fav {
+  position: absolute;
+  bottom: 10px;
+  right: 10px;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: rgba(15, 23, 42, 0.75);
+  backdrop-filter: blur(8px);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  color: #94a3b8;
+  font-size: 1.15rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  z-index: 6;
+  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+}
+
+.btn-card-fav:hover {
+  transform: scale(1.15);
+  background: rgba(15, 23, 42, 0.95);
+  border-color: rgba(245, 158, 11, 0.6);
+  color: #fbbf24;
+}
+
+.btn-card-fav.is-fav {
+  color: #f59e0b;
+  border-color: rgba(245, 158, 11, 0.8);
+  background: rgba(30, 27, 75, 0.85);
+  box-shadow: 0 0 12px rgba(245, 158, 11, 0.4);
 }
 
 .card-content {
@@ -731,6 +779,13 @@ body {
 .details-actions {
   display: flex;
   gap: 12px;
+}
+
+#btn-details-fav.is-fav {
+  background: rgba(245, 158, 11, 0.2);
+  color: #f59e0b;
+  border-color: #f59e0b;
+  box-shadow: 0 0 12px rgba(245, 158, 11, 0.3);
 }
 
 /* Settings Form */

@@ -59,6 +59,24 @@ export const SUPPORTED_SYSTEMS: Record<string, SystemDefinition> = {
     name: 'Nintendo 64',
     coreName: 'mupen64plus_next',
     extensions: ['.n64', '.v64', '.z64', '.zip']
+  },
+  nds: {
+    system: 'nds',
+    name: 'Nintendo DS',
+    coreName: 'melonds',
+    extensions: ['.nds', '.zip']
+  },
+  psp: {
+    system: 'psp',
+    name: 'Sony PlayStation Portable',
+    coreName: 'ppsspp',
+    extensions: ['.iso', '.cso', '.pbp', '.zip']
+  },
+  megadrive: {
+    system: 'megadrive',
+    name: 'Sega Mega Drive',
+    coreName: 'genesis_plus_gx',
+    extensions: ['.bin', '.gen', '.md', '.smd', '.zip']
   }
 };
 

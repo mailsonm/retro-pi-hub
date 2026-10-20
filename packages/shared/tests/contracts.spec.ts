@@ -20,11 +20,19 @@ describe('Shared Domain Contracts & DTOs', () => {
       expect(SUPPORTED_SYSTEMS.snes.coreName).toBe('snes9x');
       expect(SUPPORTED_SYSTEMS.gba.name).toBe('Game Boy Advance');
       expect(SUPPORTED_SYSTEMS.gba.coreName).toBe('mgba');
+      expect(SUPPORTED_SYSTEMS.nds).toBeDefined();
+      expect(SUPPORTED_SYSTEMS.nds.name).toBe('Nintendo DS');
+      expect(SUPPORTED_SYSTEMS.nds.coreName).toBe('melonds');
+      expect(SUPPORTED_SYSTEMS.psp).toBeDefined();
+      expect(SUPPORTED_SYSTEMS.psp.name).toBe('Sony PlayStation Portable');
+      expect(SUPPORTED_SYSTEMS.psp.coreName).toBe('ppsspp');
     });
 
     it('should accurately validate supported system identifiers', () => {
       expect(isValidSystem('snes')).toBe(true);
       expect(isValidSystem('gba')).toBe(true);
+      expect(isValidSystem('nds')).toBe(true);
+      expect(isValidSystem('psp')).toBe(true);
       expect(isValidSystem('nes')).toBe(true);
       expect(isValidSystem('genesis')).toBe(true);
       expect(isValidSystem('unsupported_console')).toBe(false);

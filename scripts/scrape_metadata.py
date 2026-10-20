@@ -28,7 +28,9 @@ SYSTEM_REPOS = {
     'n64': 'Nintendo_-_Nintendo_64',
     'sega32x': 'Sega_-_32X',
     'genesis': 'Sega_-_Mega_Drive_-_Genesis',
-    'megadrive': 'Sega_-_Mega_Drive_-_Genesis'
+    'megadrive': 'Sega_-_Mega_Drive_-_Genesis',
+    'nds': 'Nintendo_-_Nintendo_DS',
+    'psp': 'Sony_-_PlayStation_Portable'
 }
 
 HEADERS = {
@@ -46,7 +48,9 @@ ROM_EXTENSIONS = {
     'n64': ['.n64', '.v64', '.z64', '.zip'],
     'sega32x': ['.32x', '.zip'],
     'genesis': ['.bin', '.gen', '.md', '.smd', '.zip'],
-    'megadrive': ['.bin', '.gen', '.md', '.smd', '.zip']
+    'megadrive': ['.bin', '.gen', '.md', '.smd', '.zip'],
+    'nds': ['.nds', '.zip'],
+    'psp': ['.iso', '.cso', '.pbp', '.zip']
 }
 
 def clean_game_title(filename):

@@ -389,6 +389,8 @@ body {
 .badge-psx { background: rgba(49, 46, 129, 0.9); color: #c7d2fe; }
 .badge-sega32x { background: rgba(180, 83, 9, 0.9); color: #fef3c7; }
 .badge-n64 { background: rgba(5, 150, 105, 0.9); color: #a7f3d0; }
+.badge-nds { background: rgba(185, 28, 28, 0.9); color: #fee2e2; }
+.badge-psp { background: rgba(67, 56, 202, 0.9); color: #e0e7ff; }
 
 .file-size-badge {
   font-size: 0.72rem;

@@ -56,7 +56,17 @@ async function main() {
     // Graceful shutdown
     const shutdown = async (signal: string) => {
       console.log(`\nReceived ${signal}, shutting down gracefully...`);
-      await app.close();
+      const forceExitTimer = setTimeout(() => {
+        console.warn('Shutdown timed out after 3s, forcing exit...');
+        process.exit(0);
+      }, 3000);
+      forceExitTimer.unref();
+
+      try {
+        await app.close();
+      } catch (err) {
+        console.error('Error closing application:', err);
+      }
       process.exit(0);
     };
 

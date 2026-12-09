@@ -4,15 +4,15 @@ import { RomCacheService } from './services/rom-cache.service.js';
 import { generateJoinQrSvg } from './services/netplay-coordinator.service.js';
 import { FavoritesService } from './services/favorites.service.js';
 import { sha256Hex, uint8ArrayToBase64, stripRomExtension } from './services/sha256.service.js';
+import { createDefaultFilterCriteria, isPtBrGame, filterAndSortGames, countActiveFilters, paginateItems } from './services/catalog-filter.service.js';
 
 // State
+const PAGE_SIZE = 60;
 let allGames = [];
-let currentFilter = 'all';
-let currentGenre = 'all';
-let filterPtBrOnly = false;
-let filterMultiplayerOnly = false;
-let filterFavoritesOnly = false;
-let currentSearch = '';
+let filterCriteria = createDefaultFilterCriteria();
+let visibleCount = PAGE_SIZE;
+let lastFilteredGames = [];
+let searchDebounceTimer = null;
 let activeRunningGame = null;
 let currentSaveSyncManager = null;
 let activeSaveObjectUrl = null;
@@ -35,15 +35,21 @@ const catalogView = document.getElementById('catalog-view');
 const playerView = document.getElementById('player-view');
 const gameGrid = document.getElementById('game-grid');
 const searchInput = document.getElementById('search-input');
+const btnClearSearch = document.getElementById('btn-clear-search');
 const systemFilters = document.getElementById('system-filters');
 const filterChipFavorites = document.getElementById('filter-chip-favorites');
 const favCounter = document.getElementById('fav-counter');
 const filterChipPtbr = document.getElementById('filter-chip-ptbr');
 const filterChipMultiplayer = document.getElementById('filter-chip-multiplayer');
 const genreSelect = document.getElementById('genre-select');
+const sortSelect = document.getElementById('sort-select');
+const btnResetFilters = document.getElementById('btn-reset-filters');
 const gameCounter = document.getElementById('game-counter');
+const loadMoreContainer = document.getElementById('load-more-container');
+const btnLoadMore = document.getElementById('btn-load-more');
 const tvStatusBadge = document.getElementById('tv-status-badge');
 const tvAlertBanner = document.getElementById('tv-alert-banner');
+const connectionStatusBadge = document.getElementById('connection-status-badge');
 
 // Player Elements
 const btnFloatBack = document.getElementById('btn-float-back');
@@ -96,6 +102,7 @@ async function loadCatalog() {
   try {
     const res = await fetch('/api/catalog');
     if (!res.ok) throw new Error('Falha ao carregar catálogo');
+    setConnectionStatus(true);
     const systems = await res.json();
     
     allGames = [];
@@ -114,169 +121,272 @@ async function loadCatalog() {
     renderGames();
   } catch (err) {
     console.error(err);
+    setConnectionStatus(false);
     gameCounter.textContent = 'Erro ao conectar ao Retro-Pi Hub.';
   }
+}
+
+function setConnectionStatus(isOnline) {
+  if (!connectionStatusBadge) return;
+  connectionStatusBadge.className = isOnline ? 'badge badge-online' : 'badge badge-offline';
+  connectionStatusBadge.innerHTML = isOnline
+    ? '<span aria-hidden="true">●</span> Online'
+    : '<span aria-hidden="true">●</span> Offline';
 }
 
 async function checkTvLock() {
   try {
     const res = await fetch('/api/saves/tv_lock_status').catch(() => null);
     if (res && res.ok) {
+      setConnectionStatus(true);
       const data = await res.json();
       if (data.active) {
         tvStatusBadge.className = 'badge badge-tv-active';
-        tvStatusBadge.textContent = '📺 TV Em Uso';
+        tvStatusBadge.innerHTML = '<span aria-hidden="true">📺</span> TV Em Uso';
         tvAlertBanner.classList.remove('hidden');
         return;
       }
+      tvStatusBadge.className = 'badge badge-tv-idle';
+      tvStatusBadge.innerHTML = '<span aria-hidden="true">📺</span> TV Livre';
+      tvAlertBanner.classList.add('hidden');
+      return;
     }
+    setConnectionStatus(false);
     tvStatusBadge.className = 'badge badge-tv-idle';
-    tvStatusBadge.textContent = '📺 TV Livre';
+    tvStatusBadge.innerHTML = '<span aria-hidden="true">📺</span> TV Livre';
     tvAlertBanner.classList.add('hidden');
   } catch {
-    // ignore
+    setConnectionStatus(false);
   }
+}
+
+function renderGameCardHtml(game, idx) {
+  const sizeMb = (game.fileSizeBytes / (1024 * 1024)).toFixed(1);
+  const sizeText = sizeMb > 0.1 ? `${sizeMb} MB` : `${Math.round(game.fileSizeBytes / 1024)} KB`;
+  const saveBadge = game.hasSramSave ? '<div class="card-save-status"><span aria-hidden="true">💾</span> Save Sincronizado</div>' : '';
+  const genreText = game.genre ? `<div class="game-subinfo">${escapeHtml(game.genre)}</div>` : '';
+
+  const isPt = isPtBrGame(game);
+  const ptbrBadge = isPt ? '<span class="badge-ptbr" title="Jogo Traduzido para Português"><span aria-hidden="true">🇧🇷</span> PT-BR</span>' : '';
+  const playersBadge = (game.players && game.players >= 2) ? `<span class="badge-multiplayer" title="Multijogador ${game.players} Jogadores"><span aria-hidden="true">👥</span> ${game.players}P</span>` : '';
+
+  const isFav = favoritesService.isFavorite(game.id);
+  const favIcon = isFav ? '⭐' : '☆';
+  const favTitle = isFav ? 'Remover dos Favoritos' : 'Adicionar aos Favoritos';
+  const favBtnHtml = `
+    <button type="button" class="btn-card-fav ${isFav ? 'is-fav' : ''}" data-id="${escapeHtml(game.id)}" title="${favTitle}" aria-label="${favTitle}" aria-pressed="${isFav}">
+      ${favIcon}
+    </button>
+  `;
+
+  const imgPriorityAttrs = idx < 2
+    ? 'fetchpriority="high"'
+    : 'loading="lazy" decoding="async"';
+
+  const coverHtml = game.boxartUrl ? `
+    <img class="card-cover" src="${escapeHtml(game.boxartUrl)}" alt="${escapeHtml(game.title)}" ${imgPriorityAttrs} onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';">
+    <div class="card-placeholder" style="display: none;">
+      <span class="placeholder-icon" aria-hidden="true">🕹️</span>
+      <span>${escapeHtml(game.system.toUpperCase())}</span>
+    </div>
+  ` : `
+    <div class="card-placeholder">
+      <span class="placeholder-icon" aria-hidden="true">🕹️</span>
+      <span>${escapeHtml(game.system.toUpperCase())}</span>
+    </div>
+  `;
+
+  const deferredClass = idx >= 12 ? ' game-card--deferred' : '';
+
+  return `
+    <article class="game-card${deferredClass}" data-id="${escapeHtml(game.id)}">
+      <div class="card-media">
+        ${coverHtml}
+        ${favBtnHtml}
+        <div class="card-top-badges">
+          <span class="sys-badge badge-${escapeHtml(game.system)}">${escapeHtml(game.system)}</span>
+          <span class="file-size-badge">${sizeText}</span>
+        </div>
+      </div>
+      <div class="card-content">
+        <div>
+          <h3 class="game-title" title="${escapeHtml(game.title)}">${escapeHtml(game.title)}</h3>
+          <div class="card-tags">
+            ${ptbrBadge}
+            ${playersBadge}
+          </div>
+          ${genreText}
+          ${saveBadge}
+        </div>
+        <div class="card-actions">
+          <button type="button" class="btn btn-secondary btn-details" data-id="${escapeHtml(game.id)}" title="Ver detalhes e sinopse">
+            <span aria-hidden="true">ℹ️</span> Info
+          </button>
+          <button type="button" class="btn btn-primary btn-play" data-id="${escapeHtml(game.id)}">
+            <span aria-hidden="true">▶</span> Jogar
+          </button>
+        </div>
+      </div>
+    </article>
+  `;
+}
+
+function updateLoadMoreControls(hasMore, remaining) {
+  if (!loadMoreContainer || !btnLoadMore) return;
+  loadMoreContainer.classList.toggle('hidden', !hasMore);
+  if (hasMore) {
+    btnLoadMore.textContent = `Carregar mais jogos (${remaining} restantes)`;
+  }
+}
+
+function appendMoreGames() {
+  if (!lastFilteredGames.length) return;
+  const prevCount = visibleCount;
+  visibleCount += PAGE_SIZE;
+  const { visible, hasMore, remaining } = paginateItems(lastFilteredGames, visibleCount);
+  const nextBatch = visible.slice(prevCount);
+  if (nextBatch.length > 0) {
+    const html = nextBatch
+      .map((game, offset) => renderGameCardHtml(game, prevCount + offset))
+      .join('');
+    gameGrid.insertAdjacentHTML('beforeend', html);
+  }
+  updateLoadMoreControls(hasMore, remaining);
 }
 
 // 2. Render Game Grid with Boxart
 function renderGames() {
-  const filtered = allGames.filter(game => {
-    const matchesSystem = (currentFilter === 'all') || (game.system === currentFilter);
-    const matchesGenre = (currentGenre === 'all') || (game.genre && game.genre.toLowerCase().includes(currentGenre.toLowerCase()));
-
-    const isPt = game.language === 'pt-br' || /(\b|_|-)(brazil|brasil|portugu[eê]s|t-por|pt-br)(\b|_|-)/i.test(game.fileName + ' ' + (game.title || ''));
-    const matchesPtBr = !filterPtBrOnly || isPt;
-
-    const matchesMulti = !filterMultiplayerOnly || (game.players && game.players >= 2);
-    const matchesFav = !filterFavoritesOnly || favoritesService.isFavorite(game.id);
-
-    const q = currentSearch.toLowerCase().trim();
-    if (!q) return matchesSystem && matchesGenre && matchesPtBr && matchesMulti && matchesFav;
-
-    const matchesTitle = game.title.toLowerCase().includes(q);
-    const matchesGenreText = game.genre && game.genre.toLowerCase().includes(q);
-    const matchesDev = game.developer && game.developer.toLowerCase().includes(q);
-    const matchesYear = game.releaseDate && game.releaseDate.includes(q);
-
-    return matchesSystem && matchesGenre && matchesPtBr && matchesMulti && matchesFav && (matchesTitle || matchesGenreText || matchesDev || matchesYear);
-  });
+  const filtered = filterAndSortGames(
+    allGames,
+    filterCriteria,
+    (id) => favoritesService.isFavorite(id)
+  );
+  lastFilteredGames = filtered;
 
   gameCounter.textContent = `${filtered.length} jogos encontrados (${allGames.length} no total)`;
   if (favCounter) {
     favCounter.textContent = `(${favoritesService.getFavoritesCount()})`;
   }
 
+  const activeFilters = countActiveFilters(filterCriteria);
+  if (btnResetFilters) {
+    btnResetFilters.classList.toggle('hidden', activeFilters === 0);
+  }
+
   if (filtered.length === 0) {
+    updateLoadMoreControls(false, 0);
+    const emptyMsg = filterCriteria.favoritesOnly
+      ? 'Nenhum jogo adicionado aos favoritos ainda. Clique na estrelinha (☆) de qualquer jogo para favoritá-lo!'
+      : 'Nenhum jogo encontrado para os filtros selecionados.';
+    const resetBtnHtml = activeFilters > 0
+      ? '<button type="button" id="btn-empty-reset-filters" class="btn btn-secondary" data-action="reset-filters">✕ Limpar filtros</button>'
+      : '';
     gameGrid.innerHTML = `
-      <div style="grid-column: 1/-1; text-align: center; padding: 40px; color: var(--text-muted);">
-        ${filterFavoritesOnly ? 'Nenhum jogo adicionado aos favoritos ainda. Clique na estrelinha (☆) de qualquer jogo para favoritá-lo!' : 'Nenhum jogo encontrado para os filtros selecionados.'}
+      <div class="empty-state-box">
+        <p>${emptyMsg}</p>
+        ${resetBtnHtml}
       </div>
     `;
     return;
   }
 
-  gameGrid.innerHTML = filtered.map(game => {
-    const sizeMb = (game.fileSizeBytes / (1024 * 1024)).toFixed(1);
-    const sizeText = sizeMb > 0.1 ? `${sizeMb} MB` : `${Math.round(game.fileSizeBytes / 1024)} KB`;
-    const saveBadge = game.hasSramSave ? '<div class="card-save-status">💾 Save Sincronizado</div>' : '';
-    const genreText = game.genre ? `<div class="game-subinfo">${escapeHtml(game.genre)}</div>` : '';
+  const { visible, hasMore, remaining } = paginateItems(filtered, visibleCount);
+  gameGrid.innerHTML = visible.map((game, idx) => renderGameCardHtml(game, idx)).join('');
+  updateLoadMoreControls(hasMore, remaining);
+}
 
-    const isPt = game.language === 'pt-br' || /(\b|_|-)(brazil|brasil|portugu[eê]s|t-por|pt-br)(\b|_|-)/i.test(game.fileName + ' ' + (game.title || ''));
-    const ptbrBadge = isPt ? '<span class="badge-ptbr" title="Jogo Traduzido para Português">🇧🇷 PT-BR</span>' : '';
-    const playersBadge = (game.players && game.players >= 2) ? `<span class="badge-multiplayer" title="Multijogador ${game.players} Jogadores">👥 ${game.players}P</span>` : '';
+function resetAllFilters() {
+  clearTimeout(searchDebounceTimer);
+  filterCriteria = createDefaultFilterCriteria();
+  visibleCount = PAGE_SIZE;
 
-    const isFav = favoritesService.isFavorite(game.id);
-    const favIcon = isFav ? '⭐' : '☆';
-    const favTitle = isFav ? 'Remover dos Favoritos' : 'Adicionar aos Favoritos';
-    const favBtnHtml = `
-      <button class="btn-card-fav ${isFav ? 'is-fav' : ''}" data-id="${escapeHtml(game.id)}" title="${favTitle}">
-        ${favIcon}
-      </button>
-    `;
+  if (searchInput) searchInput.value = '';
+  if (btnClearSearch) btnClearSearch.classList.add('hidden');
+  if (genreSelect) genreSelect.value = 'all';
+  if (sortSelect) sortSelect.value = 'title-asc';
 
-    const coverHtml = game.boxartUrl ? `
-      <img class="card-cover" src="${escapeHtml(game.boxartUrl)}" alt="${escapeHtml(game.title)}" loading="lazy" onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';">
-      <div class="card-placeholder" style="display: none;">
-        <span class="placeholder-icon">🕹️</span>
-        <span>${escapeHtml(game.system.toUpperCase())}</span>
-      </div>
-    ` : `
-      <div class="card-placeholder">
-        <span class="placeholder-icon">🕹️</span>
-        <span>${escapeHtml(game.system.toUpperCase())}</span>
-      </div>
-    `;
+  if (filterChipFavorites) {
+    filterChipFavorites.classList.remove('active');
+    filterChipFavorites.setAttribute('aria-pressed', 'false');
+  }
+  if (filterChipPtbr) {
+    filterChipPtbr.classList.remove('active');
+    filterChipPtbr.setAttribute('aria-pressed', 'false');
+  }
+  if (filterChipMultiplayer) {
+    filterChipMultiplayer.classList.remove('active');
+    filterChipMultiplayer.setAttribute('aria-pressed', 'false');
+  }
 
-    return `
-      <div class="game-card" data-id="${escapeHtml(game.id)}">
-        <div class="card-media">
-          ${coverHtml}
-          ${favBtnHtml}
-          <div class="card-top-badges">
-            <span class="sys-badge badge-${game.system}">${game.system}</span>
-            <span class="file-size-badge">${sizeText}</span>
-          </div>
-        </div>
-        <div class="card-content">
-          <div>
-            <h3 class="game-title" title="${escapeHtml(game.title)}">${escapeHtml(game.title)}</h3>
-            <div class="card-tags">
-              ${ptbrBadge}
-              ${playersBadge}
-            </div>
-            ${genreText}
-            ${saveBadge}
-          </div>
-          <div class="card-actions">
-            <button class="btn btn-secondary btn-details" data-id="${escapeHtml(game.id)}" title="Ver detalhes e sinopse">
-              ℹ️ Info
-            </button>
-            <button class="btn btn-primary btn-play" data-id="${escapeHtml(game.id)}">
-              ▶ Jogar
-            </button>
-          </div>
-        </div>
-      </div>
-    `;
-  }).join('');
+  systemFilters?.querySelectorAll('.filter-btn').forEach((btn) => {
+    const isAll = btn.dataset.system === 'all';
+    btn.classList.toggle('active', isAll);
+    btn.setAttribute('aria-pressed', String(isAll));
+  });
 
-  // Attach card favorite toggle handlers
-  document.querySelectorAll('.btn-card-fav').forEach(btn => {
-    btn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      const id = e.currentTarget.dataset.id;
-      if (!id) return;
-      const isNowFav = favoritesService.toggleFavorite(id);
-      e.currentTarget.classList.toggle('is-fav', isNowFav);
-      e.currentTarget.textContent = isNowFav ? '⭐' : '☆';
-      e.currentTarget.title = isNowFav ? 'Remover dos Favoritos' : 'Adicionar aos Favoritos';
-      if (favCounter) {
-        favCounter.textContent = `(${favoritesService.getFavoritesCount()})`;
+  renderGames();
+}
+
+// Delegated click handler on #game-grid
+gameGrid.addEventListener('click', (e) => {
+  const resetBtn = e.target.closest('[data-action="reset-filters"]');
+  if (resetBtn) {
+    resetAllFilters();
+    return;
+  }
+
+  const favBtn = e.target.closest('.btn-card-fav');
+  if (favBtn) {
+    e.stopPropagation();
+    const id = favBtn.dataset.id;
+    if (!id) return;
+    const isNowFav = favoritesService.toggleFavorite(id);
+    favBtn.classList.toggle('is-fav', isNowFav);
+    favBtn.textContent = isNowFav ? '⭐' : '☆';
+    const favTitle = isNowFav ? 'Remover dos Favoritos' : 'Adicionar aos Favoritos';
+    favBtn.title = favTitle;
+    favBtn.setAttribute('aria-label', favTitle);
+    favBtn.setAttribute('aria-pressed', String(isNowFav));
+    if (favCounter) {
+      favCounter.textContent = `(${favoritesService.getFavoritesCount()})`;
+    }
+    if (filterCriteria.favoritesOnly || filterCriteria.sort === 'favorites-first') {
+      renderGames();
+    }
+    return;
+  }
+
+  const playBtn = e.target.closest('.btn-play');
+  if (playBtn) {
+    e.stopPropagation();
+    const id = playBtn.dataset.id;
+    const game = allGames.find(g => g.id === id);
+    if (game) launchPlayer(game);
+    return;
+  }
+
+  const detailsTrigger = e.target.closest('.btn-details, .card-media, .game-title');
+  if (detailsTrigger) {
+    const card = detailsTrigger.closest('.game-card');
+    const id = card ? card.dataset.id : detailsTrigger.dataset.id;
+    const game = allGames.find(g => g.id === id);
+    if (game) openGameDetails(game);
+  }
+});
+
+// Progressive load-more button & IntersectionObserver
+btnLoadMore?.addEventListener('click', appendMoreGames);
+
+if ('IntersectionObserver' in window && loadMoreContainer) {
+  const loadMoreObserver = new IntersectionObserver(
+    (entries) => {
+      if (entries.some((entry) => entry.isIntersecting) && !loadMoreContainer.classList.contains('hidden')) {
+        appendMoreGames();
       }
-      if (filterFavoritesOnly) {
-        renderGames();
-      }
-    });
-  });
-
-  // Attach card & button click handlers
-  document.querySelectorAll('.btn-play').forEach(btn => {
-    btn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      const id = e.currentTarget.dataset.id;
-      const game = allGames.find(g => g.id === id);
-      if (game) launchPlayer(game);
-    });
-  });
-
-  document.querySelectorAll('.btn-details, .card-media, .game-title').forEach(el => {
-    el.addEventListener('click', (e) => {
-      const card = e.currentTarget.closest('.game-card');
-      const id = card ? card.dataset.id : e.currentTarget.dataset.id;
-      const game = allGames.find(g => g.id === id);
-      if (game) openGameDetails(game);
-    });
-  });
+    },
+    { rootMargin: '240px 0px' }
+  );
+  loadMoreObserver.observe(loadMoreContainer);
 }
 
 function escapeHtml(str) {
@@ -286,6 +396,44 @@ function escapeHtml(str) {
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;');
 }
+
+function openModalDialog(dialog) {
+  if (!dialog) return;
+  if (typeof dialog.showModal === 'function') {
+    if (!dialog.open) dialog.showModal();
+  } else {
+    dialog.setAttribute('open', '');
+  }
+}
+
+function closeModalDialog(dialog) {
+  if (!dialog) return;
+  if (typeof dialog.close === 'function') {
+    if (dialog.open) dialog.close();
+  } else {
+    dialog.removeAttribute('open');
+  }
+}
+
+function attachDialogLightDismissFallback(dialog) {
+  if (!dialog || ('closedBy' in HTMLDialogElement.prototype)) return;
+  let startedOnBackdrop = false;
+  dialog.addEventListener('pointerdown', (e) => {
+    startedOnBackdrop = e.target === dialog;
+  });
+  dialog.addEventListener('pointerup', (e) => {
+    if (startedOnBackdrop && e.target === dialog) {
+      closeModalDialog(dialog);
+    }
+    startedOnBackdrop = false;
+  });
+}
+
+[gameDetailsModal, netplayModal, settingsModal].forEach(attachDialogLightDismissFallback);
+
+gameDetailsModal?.addEventListener('close', () => {
+  selectedDetailsGame = null;
+});
 
 // 3. Game Details Modal
 function openGameDetails(game) {
@@ -312,7 +460,7 @@ function openGameDetails(game) {
   }
 
   updateDetailsFavButton();
-  gameDetailsModal.classList.remove('hidden');
+  openModalDialog(gameDetailsModal);
 }
 
 function updateDetailsFavButton() {
@@ -320,6 +468,7 @@ function updateDetailsFavButton() {
   const isFav = favoritesService.isFavorite(selectedDetailsGame.id);
   btnDetailsFav.textContent = isFav ? '⭐ Favoritado' : '☆ Favoritar';
   btnDetailsFav.title = isFav ? 'Remover dos Favoritos' : 'Adicionar aos Favoritos';
+  btnDetailsFav.setAttribute('aria-pressed', String(isFav));
   btnDetailsFav.classList.toggle('is-fav', isFav);
 }
 
@@ -334,14 +483,14 @@ btnDetailsFav?.addEventListener('click', () => {
 });
 
 btnDetailsClose.addEventListener('click', () => {
-  gameDetailsModal.classList.add('hidden');
-  selectedDetailsGame = null;
+  closeModalDialog(gameDetailsModal);
 });
 
 btnDetailsPlay.addEventListener('click', () => {
   if (selectedDetailsGame) {
-    gameDetailsModal.classList.add('hidden');
-    launchPlayer(selectedDetailsGame);
+    const gameToLaunch = selectedDetailsGame;
+    closeModalDialog(gameDetailsModal);
+    launchPlayer(gameToLaunch);
   }
 });
 
@@ -651,11 +800,11 @@ btnOpenSettings.addEventListener('click', () => {
   raUsernameInput.value = localStorage.getItem('hub_ra_username') || '';
   raTokenInput.value = localStorage.getItem('hub_ra_token') || '';
   settingTouchControls.checked = localStorage.getItem('hub_touch_controls') !== 'false';
-  settingsModal.classList.remove('hidden');
+  openModalDialog(settingsModal);
 });
 
 btnSettingsClose.addEventListener('click', () => {
-  settingsModal.classList.add('hidden');
+  closeModalDialog(settingsModal);
 });
 
 btnSaveSettings.addEventListener('click', () => {
@@ -663,13 +812,17 @@ btnSaveSettings.addEventListener('click', () => {
   localStorage.setItem('hub_ra_token', raTokenInput.value.trim());
   localStorage.setItem('hub_touch_controls', settingTouchControls.checked ? 'true' : 'false');
 
-  settingsModal.classList.add('hidden');
+  closeModalDialog(settingsModal);
   alert('Configurações salvas com sucesso! As alterações serão aplicadas na próxima sessão.');
 });
 
 // 7. 2P Netplay Modal
 const netplayStatusMsg = document.getElementById('netplay-status-msg');
 let activeNetplaySocket = null;
+
+netplayModal?.addEventListener('close', () => {
+  closeNetplaySocket();
+});
 
 function generateFallbackRoomCode() {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -708,7 +861,7 @@ btnNetplayOpen.addEventListener('click', () => {
   if (netplayStatusMsg) {
     netplayStatusMsg.textContent = 'Criando sala de Netplay...';
   }
-  netplayModal.classList.remove('hidden');
+  openModalDialog(netplayModal);
 
   let settled = false;
   const fallback = () => {
@@ -785,7 +938,7 @@ btnNetplayOpen.addEventListener('click', () => {
 
 btnNetplayClose.addEventListener('click', () => {
   closeNetplaySocket();
-  netplayModal.classList.add('hidden');
+  closeModalDialog(netplayModal);
 });
 
 btnCopyLink.addEventListener('click', async () => {
@@ -820,38 +973,77 @@ btnCopyLink.addEventListener('click', async () => {
 
 // 8. Filters & Search Listeners
 searchInput.addEventListener('input', (e) => {
-  currentSearch = e.target.value;
+  const val = e.target.value;
+  if (btnClearSearch) {
+    btnClearSearch.classList.toggle('hidden', val.length === 0);
+  }
+  clearTimeout(searchDebounceTimer);
+  searchDebounceTimer = setTimeout(() => {
+    filterCriteria.search = val;
+    visibleCount = PAGE_SIZE;
+    renderGames();
+  }, 150);
+});
+
+btnClearSearch?.addEventListener('click', () => {
+  clearTimeout(searchDebounceTimer);
+  searchInput.value = '';
+  filterCriteria.search = '';
+  btnClearSearch.classList.add('hidden');
+  visibleCount = PAGE_SIZE;
   renderGames();
+  searchInput.focus();
 });
 
 filterChipFavorites?.addEventListener('click', () => {
-  filterFavoritesOnly = !filterFavoritesOnly;
-  filterChipFavorites.classList.toggle('active', filterFavoritesOnly);
+  filterCriteria.favoritesOnly = !filterCriteria.favoritesOnly;
+  filterChipFavorites.classList.toggle('active', filterCriteria.favoritesOnly);
+  filterChipFavorites.setAttribute('aria-pressed', String(filterCriteria.favoritesOnly));
+  visibleCount = PAGE_SIZE;
   renderGames();
 });
 
 filterChipPtbr?.addEventListener('click', () => {
-  filterPtBrOnly = !filterPtBrOnly;
-  filterChipPtbr.classList.toggle('active', filterPtBrOnly);
+  filterCriteria.ptBrOnly = !filterCriteria.ptBrOnly;
+  filterChipPtbr.classList.toggle('active', filterCriteria.ptBrOnly);
+  filterChipPtbr.setAttribute('aria-pressed', String(filterCriteria.ptBrOnly));
+  visibleCount = PAGE_SIZE;
   renderGames();
 });
 
 filterChipMultiplayer?.addEventListener('click', () => {
-  filterMultiplayerOnly = !filterMultiplayerOnly;
-  filterChipMultiplayer.classList.toggle('active', filterMultiplayerOnly);
+  filterCriteria.multiplayerOnly = !filterCriteria.multiplayerOnly;
+  filterChipMultiplayer.classList.toggle('active', filterCriteria.multiplayerOnly);
+  filterChipMultiplayer.setAttribute('aria-pressed', String(filterCriteria.multiplayerOnly));
+  visibleCount = PAGE_SIZE;
   renderGames();
 });
 
 genreSelect?.addEventListener('change', (e) => {
-  currentGenre = e.target.value;
+  filterCriteria.genre = e.target.value;
+  visibleCount = PAGE_SIZE;
   renderGames();
 });
 
+sortSelect?.addEventListener('change', (e) => {
+  filterCriteria.sort = e.target.value;
+  visibleCount = PAGE_SIZE;
+  renderGames();
+});
+
+btnResetFilters?.addEventListener('click', resetAllFilters);
+
 systemFilters.addEventListener('click', (e) => {
-  if (e.target.classList.contains('filter-btn')) {
-    document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
-    e.target.classList.add('active');
-    currentFilter = e.target.dataset.system;
+  const btn = e.target.closest('.filter-btn');
+  if (btn) {
+    systemFilters.querySelectorAll('.filter-btn').forEach((b) => {
+      b.classList.remove('active');
+      b.setAttribute('aria-pressed', 'false');
+    });
+    btn.classList.add('active');
+    btn.setAttribute('aria-pressed', 'true');
+    filterCriteria.system = btn.dataset.system || 'all';
+    visibleCount = PAGE_SIZE;
     renderGames();
   }
 });

@@ -2,7 +2,7 @@
 <html lang="pt-BR">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>Retro-Pi Hub 🎮</title>
   <link rel="manifest" href="/manifest.json">
   <meta name="theme-color" content="#12131c">
@@ -15,51 +15,52 @@
     <!-- Header -->
     <header class="hub-header">
       <div class="brand">
-        <span class="pixel-icon">🕹️</span>
+        <span class="pixel-icon" aria-hidden="true">🕹️</span>
         <div>
           <h1>RETRO-PI HUB</h1>
-          <span class="tagline">Local Network Gaming & Cloud-Save Daemon</span>
+          <span class="tagline">Local Network Gaming &amp; Cloud-Save Daemon</span>
         </div>
       </div>
       <div class="header-status">
-        <button id="btn-open-settings" class="btn btn-settings" title="Configurações e RetroAchievements">⚙️ Ajustes</button>
-        <div id="tv-status-badge" class="badge badge-tv-idle">📺 TV Livre</div>
-        <div class="badge badge-online">● Online</div>
+        <button type="button" id="btn-open-settings" class="btn btn-settings" title="Configurações e RetroAchievements"><span aria-hidden="true">⚙️</span> Ajustes</button>
+        <div id="tv-status-badge" class="badge badge-tv-idle"><span aria-hidden="true">📺</span> TV Livre</div>
+        <div id="connection-status-badge" class="badge badge-online"><span aria-hidden="true">●</span> Online</div>
       </div>
     </header>
 
     <!-- TV Lock Notification Banner -->
     <div id="tv-alert-banner" class="tv-alert hidden">
-      ⚠️ <strong>Sessão Ativa na TV:</strong> Um jogo está rodando no RetroPie na sala. Seus saves no navegador serão salvos em slot pessoal para evitar conflitos!
+      <span aria-hidden="true">⚠️</span> <strong>Sessão Ativa na TV:</strong> Um jogo está rodando no RetroPie na sala. Seus saves no navegador serão salvos em slot pessoal para evitar conflitos!
     </div>
 
     <!-- Main Catalog View -->
     <main id="catalog-view" class="container">
       <div class="controls-bar">
         <div class="search-box">
-          <input type="text" id="search-input" placeholder="Buscar jogo por título, gênero ou ano..." autocomplete="off">
+          <input type="search" id="search-input" placeholder="Buscar jogo por título, gênero ou ano..." aria-label="Buscar jogo por título, gênero ou ano" autocomplete="off">
+          <button type="button" id="btn-clear-search" class="btn-clear-search hidden" aria-label="Limpar busca">×</button>
         </div>
-        <div class="system-filters" id="system-filters">
-          <button class="filter-btn active" data-system="all">Todos</button>
-          <button class="filter-btn" data-system="snes">SNES</button>
-          <button class="filter-btn" data-system="gba">GBA</button>
-          <button class="filter-btn" data-system="nds">NDS</button>
-          <button class="filter-btn" data-system="psx">PSX</button>
-          <button class="filter-btn" data-system="psp">PSP</button>
-          <button class="filter-btn" data-system="nes">NES</button>
-          <button class="filter-btn" data-system="mastersystem">Master System</button>
-          <button class="filter-btn" data-system="gb">Game Boy</button>
-          <button class="filter-btn" data-system="genesis">Genesis</button>
-          <button class="filter-btn" data-system="megadrive">Mega Drive</button>
-          <button class="filter-btn" data-system="sega32x">Sega 32X</button>
-          <button class="filter-btn" data-system="n64">N64</button>
+        <div class="system-filters" id="system-filters" role="region" aria-label="Filtrar por console" tabindex="0">
+          <button type="button" class="filter-btn active" data-system="all" aria-pressed="true">Todos</button>
+          <button type="button" class="filter-btn" data-system="snes" aria-pressed="false">SNES</button>
+          <button type="button" class="filter-btn" data-system="gba" aria-pressed="false">GBA</button>
+          <button type="button" class="filter-btn" data-system="nds" aria-pressed="false">NDS</button>
+          <button type="button" class="filter-btn" data-system="psx" aria-pressed="false">PSX</button>
+          <button type="button" class="filter-btn" data-system="psp" aria-pressed="false">PSP</button>
+          <button type="button" class="filter-btn" data-system="nes" aria-pressed="false">NES</button>
+          <button type="button" class="filter-btn" data-system="mastersystem" aria-pressed="false">Master System</button>
+          <button type="button" class="filter-btn" data-system="gb" aria-pressed="false">Game Boy</button>
+          <button type="button" class="filter-btn" data-system="genesis" aria-pressed="false">Genesis</button>
+          <button type="button" class="filter-btn" data-system="megadrive" aria-pressed="false">Mega Drive</button>
+          <button type="button" class="filter-btn" data-system="sega32x" aria-pressed="false">Sega 32X</button>
+          <button type="button" class="filter-btn" data-system="n64" aria-pressed="false">N64</button>
         </div>
         <div class="filter-chips-bar" id="extra-filters">
-          <button class="filter-chip" id="filter-chip-favorites" data-filter="favorites">⭐ Favoritos <span id="fav-counter" class="fav-count-pill">(0)</span></button>
-          <button class="filter-chip" id="filter-chip-ptbr" data-filter="ptbr">🇧🇷 Traduzidos PT-BR</button>
-          <button class="filter-chip" id="filter-chip-multiplayer" data-filter="multiplayer">👥 2P+ Multijogador</button>
-          <select id="genre-select" class="genre-select-dropdown">
-            <option value="all">🎮 Todos os Gêneros</option>
+          <button type="button" class="filter-chip" id="filter-chip-favorites" data-filter="favorites" aria-pressed="false"><span aria-hidden="true">⭐</span> Favoritos <span id="fav-counter" class="fav-count-pill">(0)</span></button>
+          <button type="button" class="filter-chip" id="filter-chip-ptbr" data-filter="ptbr" aria-pressed="false"><span aria-hidden="true">🇧🇷</span> Traduzidos PT-BR</button>
+          <button type="button" class="filter-chip" id="filter-chip-multiplayer" data-filter="multiplayer" aria-pressed="false"><span aria-hidden="true">👥</span> 2P+ Multijogador</button>
+          <select id="genre-select" class="genre-select-dropdown" aria-label="Filtrar por gênero">
+            <option value="all">Todos os Gêneros</option>
             <option value="Platform">Plataforma</option>
             <option value="Action">Ação</option>
             <option value="Adventure">Aventura</option>
@@ -71,36 +72,46 @@
             <option value="Puzzle">Puzzle</option>
             <option value="Strategy">Estratégia</option>
           </select>
+          <select id="sort-select" class="genre-select-dropdown" aria-label="Ordenar jogos">
+            <option value="title-asc">A–Z</option>
+            <option value="saves-first">Com Save primeiro</option>
+            <option value="favorites-first">Favoritos primeiro</option>
+          </select>
+          <button type="button" id="btn-reset-filters" class="filter-chip btn-reset-filters hidden">✕ Limpar filtros</button>
         </div>
       </div>
 
       <div class="stats-bar">
-        <span id="game-counter">Carregando catálogo com capas...</span>
+        <span id="game-counter" aria-live="polite">Carregando catálogo com capas...</span>
       </div>
 
       <div class="game-grid" id="game-grid">
         <!-- Rendered dynamically -->
+      </div>
+
+      <div id="load-more-container" class="load-more-container hidden">
+        <button type="button" id="btn-load-more" class="btn btn-secondary">Carregar mais jogos</button>
       </div>
     </main>
 
     <!-- Floating Active Game Bottom Bar (When player is minimized) -->
     <div id="active-game-banner" class="active-game-bar hidden">
       <div class="active-game-meta">
-        <span class="active-dot">●</span>
+        <span class="active-dot" aria-hidden="true">●</span>
         <span class="active-label">Jogo Ativo:</span>
         <strong id="active-game-name" class="active-title">Nenhum</strong>
         <span id="active-game-system" class="sys-badge">SNES</span>
       </div>
       <div class="active-game-buttons">
-        <button id="btn-netplay-open" class="btn btn-netplay btn-sm">👥 2P Netplay</button>
-        <button id="btn-resume-game" class="btn btn-primary btn-sm">▶ Retomar Jogo</button>
-        <button id="btn-close-active-game" class="btn btn-secondary btn-sm">✕ Salvar e Sair</button>
+        <button type="button" id="btn-netplay-open" class="btn btn-netplay btn-sm"><span aria-hidden="true">👥</span> 2P Netplay</button>
+        <button type="button" id="btn-resume-game" class="btn btn-primary btn-sm"><span aria-hidden="true">▶</span> Retomar Jogo</button>
+        <button type="button" id="btn-close-active-game" class="btn btn-secondary btn-sm"><span aria-hidden="true">✕</span> Salvar e Sair</button>
       </div>
     </div>
 
     <!-- Player View (Clean Canvas + Floating Auto-Hiding Back Button) -->
     <section id="player-view" class="player-container hidden">
-      <button id="btn-float-back" class="btn-float-back" title="Voltar ao Catálogo">
+      <button type="button" id="btn-float-back" class="btn-float-back" title="Voltar ao Catálogo">
         ‹ Catálogo
       </button>
 
@@ -110,9 +121,9 @@
     </section>
 
     <!-- Game Details Modal -->
-    <div id="game-details-modal" class="modal-overlay hidden">
+    <dialog id="game-details-modal" class="modal-dialog modal-details-dialog" closedby="any" aria-labelledby="details-title">
       <div class="modal-card modal-details-card">
-        <button id="btn-details-close" class="modal-close">&times;</button>
+        <button type="button" id="btn-details-close" class="modal-close" aria-label="Fechar">×</button>
         <div class="details-body">
           <div class="details-cover-container">
             <img id="details-cover" src="" alt="Capa do Jogo" class="details-cover">
@@ -130,43 +141,43 @@
             </div>
             <p id="details-desc" class="details-description">Sinopse não disponível.</p>
             <div class="details-actions">
-              <button id="btn-details-fav" class="btn btn-secondary btn-lg" title="Favoritar Jogo">⭐ Favoritar</button>
-              <button id="btn-details-play" class="btn btn-primary btn-lg">▶ Iniciar Jogo</button>
+              <button type="button" id="btn-details-fav" class="btn btn-secondary btn-lg" title="Favoritar Jogo" aria-pressed="false">☆ Favoritar</button>
+              <button type="button" id="btn-details-play" class="btn btn-primary btn-lg"><span aria-hidden="true">▶</span> Iniciar Jogo</button>
             </div>
           </div>
         </div>
       </div>
-    </div>
+    </dialog>
 
     <!-- 2P Netplay Modal -->
-    <div id="netplay-modal" class="modal-overlay hidden">
+    <dialog id="netplay-modal" class="modal-dialog" closedby="any" aria-labelledby="netplay-modal-title">
       <div class="modal-card">
-        <button id="btn-netplay-close" class="modal-close">&times;</button>
-        <h3>👥 2P WebRTC Netplay</h3>
+        <button type="button" id="btn-netplay-close" class="modal-close" aria-label="Fechar">×</button>
+        <h3 id="netplay-modal-title"><span aria-hidden="true">👥</span> 2P WebRTC Netplay</h3>
         <p>Aproxime a câmera do smartphone do Jogador 2 para ler o QR Code ou compartilhe o link direto:</p>
         
         <div id="qr-container" class="qr-container"></div>
 
         <div class="share-box">
-          <input type="text" id="share-link-input" readonly>
-          <button id="btn-copy-link" class="btn btn-secondary">Copiar Link</button>
+          <input type="text" id="share-link-input" aria-label="Link da sala de Netplay" readonly>
+          <button type="button" id="btn-copy-link" class="btn btn-secondary">Copiar Link</button>
         </div>
 
         <div class="netplay-status" id="netplay-status-msg">
           Aguardando conexão P2P do Jogador 2...
         </div>
       </div>
-    </div>
+    </dialog>
 
     <!-- Hub Settings & RetroAchievements Modal -->
-    <div id="settings-modal" class="modal-overlay hidden">
+    <dialog id="settings-modal" class="modal-dialog" closedby="any" aria-labelledby="settings-modal-title">
       <div class="modal-card">
-        <button id="btn-settings-close" class="modal-close">&times;</button>
-        <h3>⚙️ Ajustes do Retro-Pi Hub</h3>
+        <button type="button" id="btn-settings-close" class="modal-close" aria-label="Fechar">×</button>
+        <h3 id="settings-modal-title"><span aria-hidden="true">⚙️</span> Ajustes do Retro-Pi Hub</h3>
         
         <div class="settings-form">
           <div class="form-section">
-            <h4>🏆 RetroAchievements (Conquistas)</h4>
+            <h4><span aria-hidden="true">🏆</span> RetroAchievements (Conquistas)</h4>
             <p class="section-hint">Insira seus dados de <a href="https://retroachievements.org/" target="_blank" rel="noopener">RetroAchievements.org</a> para desbloquear troféus nos jogos compatíveis.</p>
             
             <label for="ra-username">Usuário RA:</label>
@@ -177,7 +188,7 @@
           </div>
 
           <div class="form-section">
-            <h4>📱 Controles no Celular</h4>
+            <h4><span aria-hidden="true">📱</span> Controles no Celular</h4>
             <label class="checkbox-label">
               <input type="checkbox" id="setting-touch-controls" checked>
               <span>Exibir controle touch na tela do celular</span>
@@ -185,10 +196,10 @@
             <p class="section-hint">Desmarque se estiver usando um controle físico Bluetooth (Xbox, DualShock, 8BitDo) no celular.</p>
           </div>
 
-          <button id="btn-save-settings" class="btn btn-primary" style="width: 100%; margin-top: 16px;">Salvar Configurações</button>
+          <button type="button" id="btn-save-settings" class="btn btn-primary" style="width: 100%; margin-top: 16px;">Salvar Configurações</button>
         </div>
       </div>
-    </div>
+    </dialog>
   </div>
 
   <script src="/app.js" type="module"></script>

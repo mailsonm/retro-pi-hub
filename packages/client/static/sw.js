@@ -1,4 +1,4 @@
-const CACHE_NAME = 'retro-pi-hub-v2';
+const CACHE_NAME = 'retro-pi-hub-v3';
 const ASSETS_TO_CACHE = [
   '/',
   '/index.html',
@@ -6,6 +6,7 @@ const ASSETS_TO_CACHE = [
   '/app.js',
   '/manifest.json',
   '/icon.svg',
+  '/services/catalog-filter.service.js',
   '/services/save-sync-manager.service.js',
   '/services/rom-cache.service.js',
   '/services/netplay-coordinator.service.js',

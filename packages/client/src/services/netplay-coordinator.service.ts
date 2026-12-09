@@ -1,7 +1,7 @@
 import { SignalingMessage } from '@retro-pi-hub/shared';
 
 export function generateJoinQrSvg(hostIp: string, port: number, roomCode: string): string {
-  const url = `http://${hostIp}:${port}/join/${roomCode}`;
+  const url = `http://${hostIp}:${port}/#join=${roomCode}`;
   // Lightweight vector QR graphic embedding room url and code
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="180" height="180">
   <rect width="200" height="200" fill="#ffffff" rx="12" />

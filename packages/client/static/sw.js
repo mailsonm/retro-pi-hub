@@ -1,10 +1,16 @@
-const CACHE_NAME = 'retro-pi-hub-v1';
+const CACHE_NAME = 'retro-pi-hub-v2';
 const ASSETS_TO_CACHE = [
   '/',
   '/index.html',
   '/style.css',
   '/app.js',
-  '/manifest.json'
+  '/manifest.json',
+  '/icon.svg',
+  '/services/save-sync-manager.service.js',
+  '/services/rom-cache.service.js',
+  '/services/netplay-coordinator.service.js',
+  '/services/favorites.service.js',
+  '/services/sha256.service.js'
 ];
 
 self.addEventListener('install', (event) => {
@@ -15,7 +21,11 @@ self.addEventListener('install', (event) => {
 });
 
 self.addEventListener('activate', (event) => {
-  event.waitUntil(self.clients.claim());
+  event.waitUntil(
+    caches.keys()
+      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k))))
+      .then(() => self.clients.claim())
+  );
 });
 
 self.addEventListener('fetch', (event) => {

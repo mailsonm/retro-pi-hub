@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192" width="192" height="192">
+  <rect width="192" height="192" rx="36" fill="#0d0e15"/>
+  <rect x="12" y="12" width="168" height="168" rx="28" fill="#161824" stroke="#00f2fe" stroke-width="4"/>
+  <rect x="28" y="62" width="136" height="72" rx="32" fill="#292d42" stroke="#7928ca" stroke-width="4"/>
+  <!-- D-Pad -->
+  <rect x="52" y="82" width="14" height="32" rx="3" fill="#f3f4f6"/>
+  <rect x="43" y="91" width="32" height="14" rx="3" fill="#f3f4f6"/>
+  <!-- Start / Select -->
+  <rect x="82" y="96" width="11" height="5" rx="2" fill="#9ca3af"/>
+  <rect x="99" y="96" width="11" height="5" rx="2" fill="#9ca3af"/>
+  <!-- Action Buttons -->
+  <circle cx="132" cy="86" r="7" fill="#00f2fe"/>
+  <circle cx="146" cy="98" r="7" fill="#ff0080"/>
+  <circle cx="118" cy="98" r="7" fill="#10b981"/>
+  <circle cx="132" cy="110" r="7" fill="#f59e0b"/>
+</svg>

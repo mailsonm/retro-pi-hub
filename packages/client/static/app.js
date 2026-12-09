@@ -3,6 +3,7 @@ import { SaveSyncManager } from './services/save-sync-manager.service.js';
 import { RomCacheService } from './services/rom-cache.service.js';
 import { generateJoinQrSvg } from './services/netplay-coordinator.service.js';
 import { FavoritesService } from './services/favorites.service.js';
+import { sha256Hex, uint8ArrayToBase64, stripRomExtension } from './services/sha256.service.js';
 
 // State
 let allGames = [];
@@ -14,8 +15,20 @@ let filterFavoritesOnly = false;
 let currentSearch = '';
 let activeRunningGame = null;
 let currentSaveSyncManager = null;
+let activeSaveObjectUrl = null;
 const romCache = new RomCacheService();
 const favoritesService = new FavoritesService();
+
+// Register page lifecycle flush listeners once
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') {
+    currentSaveSyncManager?.handlePageUnload();
+  }
+});
+
+window.addEventListener('beforeunload', () => {
+  currentSaveSyncManager?.handlePageUnload();
+});
 
 // DOM Elements
 const catalogView = document.getElementById('catalog-view');
@@ -351,31 +364,72 @@ async function launchPlayer(game) {
   catalogView.classList.add('hidden');
   playerView.classList.remove('hidden');
 
-  // Setup SaveSyncManager
+  // Setup SaveSyncManager with canonical ROM stem and pure-TS SHA-256
+  const romStem = stripRomExtension(game.fileName);
+  let baseSha256 = null;
+
+  const buildSyncPayload = (system, rom, slot, data) => {
+    const sha256 = sha256Hex(data);
+    const sramBase64 = uint8ArrayToBase64(data);
+    const dto = {
+      system,
+      romName: rom,
+      slot,
+      sramBase64,
+      sha256,
+      timestamp: Date.now(),
+      ...(baseSha256 ? { baseSha256 } : {})
+    };
+    return {
+      sha256,
+      body: JSON.stringify(dto)
+    };
+  };
+
   currentSaveSyncManager = new SaveSyncManager({
     system: game.system,
-    romName: game.fileName,
+    romName: romStem,
     slot: 'tv_shared',
     syncFn: async (system, rom, slot, data) => {
-      const hashBuffer = await crypto.subtle.digest('SHA-256', data);
-      const sha256 = Array.from(new Uint8Array(hashBuffer)).map(b => b.toString(16).padStart(2, '0')).join('');
-      const base64Data = btoa(String.fromCharCode(...data));
-
-      const res = await fetch(`/api/saves/${encodeURIComponent(system)}/${encodeURIComponent(rom)}/sync`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          slot,
-          payloadBase64: base64Data,
-          sha256
-        })
-      });
+      const { sha256, body } = buildSyncPayload(system, rom, slot, data);
+      const res = await fetch(
+        `/api/saves/${encodeURIComponent(system)}/${encodeURIComponent(rom)}/sync`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body
+        }
+      );
 
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
         throw { statusCode: res.status, ...err };
       }
+
+      baseSha256 = sha256;
       return { success: true };
+    },
+    emergencySyncFn: (system, rom, slot, data) => {
+      const { sha256, body } = buildSyncPayload(system, rom, slot, data);
+      const payloadBytes = new TextEncoder().encode(body).byteLength;
+      const KEEPALIVE_MAX_BYTES = 60 * 1024;
+      const fetchOptions = {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body,
+        ...(payloadBytes <= KEEPALIVE_MAX_BYTES ? { keepalive: true } : {})
+      };
+
+      fetch(
+        `/api/saves/${encodeURIComponent(system)}/${encodeURIComponent(rom)}/sync`,
+        fetchOptions
+      )
+        .then((res) => {
+          if (res.ok) {
+            baseSha256 = sha256;
+          }
+        })
+        .catch(() => {});
     }
   });
 
@@ -383,12 +437,50 @@ async function launchPlayer(game) {
   const container = document.getElementById('game-container');
   container.innerHTML = '<div id="game" style="width:100%;height:100%;"></div>';
 
+  // Prefer self-hosted EmulatorJS bundle for offline/air-gapped LAN reliability
+  let ejsBasePath = 'https://cdn.emulatorjs.org/stable/data/';
+  try {
+    const probeRes = await fetch('/emulatorjs/loader.js', { method: 'HEAD' });
+    if (probeRes.ok) {
+      ejsBasePath = '/emulatorjs/';
+    } else {
+      console.warn(
+        `[Retro-Pi Hub] Self-hosted /emulatorjs/loader.js unavailable (HTTP ${probeRes.status}); falling back to CDN.`
+      );
+    }
+  } catch (err) {
+    console.warn('[Retro-Pi Hub] Failed to probe /emulatorjs/loader.js; falling back to CDN.', err);
+  }
+
   delete window.EJS_threads;
+  if (activeSaveObjectUrl) {
+    URL.revokeObjectURL(activeSaveObjectUrl);
+    activeSaveObjectUrl = null;
+  }
+  delete window.EJS_loadStateURL;
+  delete window.EJS_loadSaveURL;
+
   window.EJS_player = '#game';
   window.EJS_core = game.coreName || 'snes9x';
   window.EJS_gameUrl = `/api/roms/${encodeURIComponent(game.system)}/${encodeURIComponent(game.fileName)}`;
-  window.EJS_pathtodata = 'https://cdn.emulatorjs.org/stable/data/';
+  window.EJS_pathtodata = ejsBasePath;
   window.EJS_startOnLoaded = true;
+
+  // Wire EmulatorJS SRAM save callback to debounced SaveSyncManager
+  window.EJS_onSaveSave = (data) => {
+    const raw = data instanceof Uint8Array
+      ? data
+      : data?.save instanceof Uint8Array
+        ? data.save
+        : data?.save instanceof ArrayBuffer
+          ? new Uint8Array(data.save)
+          : data instanceof ArrayBuffer
+            ? new Uint8Array(data)
+            : null;
+    if (raw && raw.byteLength > 0) {
+      currentSaveSyncManager?.onSramMutated(raw);
+    }
+  };
 
   // Configure EmulatorJS Buttons (Save state, load state, settings, gamepad mapper)
   window.EJS_Buttons = {
@@ -427,12 +519,19 @@ async function launchPlayer(game) {
     };
   }
 
-  // Attempt to load existing save
+  // Attempt to load existing SRAM save into EJS_loadSaveURL
   try {
-    const saveRes = await fetch(`/api/saves/${encodeURIComponent(game.system)}/${encodeURIComponent(game.fileName)}/latest`);
+    const saveRes = await fetch(
+      `/api/saves/${encodeURIComponent(game.system)}/${encodeURIComponent(romStem)}?slot=tv_shared`
+    );
     if (saveRes.ok) {
+      const headerSha = saveRes.headers.get('X-Save-Sha256');
+      if (headerSha) {
+        baseSha256 = headerSha;
+      }
       const saveBlob = await saveRes.blob();
-      window.EJS_loadStateURL = URL.createObjectURL(saveBlob);
+      activeSaveObjectUrl = URL.createObjectURL(saveBlob);
+      window.EJS_loadSaveURL = activeSaveObjectUrl;
     }
   } catch {
     // ignore
@@ -442,7 +541,7 @@ async function launchPlayer(game) {
   if (!document.getElementById('ejs-loader-script')) {
     const script = document.createElement('script');
     script.id = 'ejs-loader-script';
-    script.src = 'https://cdn.emulatorjs.org/stable/data/loader.js';
+    script.src = `${ejsBasePath}loader.js`;
     document.body.appendChild(script);
   } else if (window.EJS_emulator) {
     // Reload page if needed to reinitialize another core
@@ -569,27 +668,154 @@ btnSaveSettings.addEventListener('click', () => {
 });
 
 // 7. 2P Netplay Modal
-btnNetplayOpen.addEventListener('click', () => {
-  const roomCode = Math.random().toString(36).substring(2, 8).toUpperCase();
+const netplayStatusMsg = document.getElementById('netplay-status-msg');
+let activeNetplaySocket = null;
+
+function generateFallbackRoomCode() {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let code = '';
+  for (let i = 0; i < 4; i++) {
+    code += chars.charAt(Math.floor(Math.random() * chars.length));
+  }
+  return code;
+}
+
+function renderNetplayRoom(roomCode, statusText) {
   const host = window.location.hostname;
-  const port = window.location.port || '3000';
-  const joinUrl = `http://${host}:${port}/#join=${roomCode}`;
+  const port = Number(window.location.port || (window.location.protocol === 'https:' ? '443' : '80'));
+  const joinUrl = `${window.location.origin}/#join=${roomCode}`;
 
   shareLinkInput.value = joinUrl;
   qrContainer.innerHTML = generateJoinQrSvg(host, port, roomCode);
+  if (netplayStatusMsg && statusText) {
+    netplayStatusMsg.textContent = statusText;
+  }
+}
+
+function closeNetplaySocket() {
+  if (activeNetplaySocket) {
+    try {
+      activeNetplaySocket.close();
+    } catch {}
+    activeNetplaySocket = null;
+  }
+}
+
+btnNetplayOpen.addEventListener('click', () => {
+  closeNetplaySocket();
+  shareLinkInput.value = 'Conectando ao servidor de sinalização...';
+  qrContainer.innerHTML = '';
+  if (netplayStatusMsg) {
+    netplayStatusMsg.textContent = 'Criando sala de Netplay...';
+  }
   netplayModal.classList.remove('hidden');
+
+  let settled = false;
+  const fallback = () => {
+    if (settled) return;
+    settled = true;
+    closeNetplaySocket();
+    const fallbackCode = generateFallbackRoomCode();
+    renderNetplayRoom(
+      fallbackCode,
+      `Modo local/offline: sala ${fallbackCode} (sinalização WS indisponível).`
+    );
+  };
+
+  if (typeof WebSocket !== 'function') {
+    fallback();
+    return;
+  }
+
+  const wsProtocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+  const wsUrl = `${wsProtocol}//${window.location.host}/ws/netplay`;
+  const timeoutId = setTimeout(() => fallback(), 3000);
+
+  try {
+    const ws = new WebSocket(wsUrl);
+    activeNetplaySocket = ws;
+
+    ws.addEventListener('open', () => {
+      ws.send(JSON.stringify({ action: 'create_room' }));
+    });
+
+    ws.addEventListener('message', (event) => {
+      try {
+        const msg = JSON.parse(event.data);
+        if (msg.action === 'room_created' && msg.roomCode) {
+          settled = true;
+          clearTimeout(timeoutId);
+          renderNetplayRoom(
+            msg.roomCode,
+            `Sala ${msg.roomCode} criada! Aguardando conexão P2P do Jogador 2...`
+          );
+        } else if (msg.action === 'peer_joined') {
+          if (netplayStatusMsg) {
+            netplayStatusMsg.textContent = `Jogador 2 entrou na sala ${msg.roomCode || ''}!`;
+          }
+        } else if (msg.action === 'peer_left') {
+          if (netplayStatusMsg) {
+            netplayStatusMsg.textContent = 'Jogador 2 desconectou.';
+          }
+        } else if (msg.action === 'error' && !settled) {
+          clearTimeout(timeoutId);
+          fallback();
+        }
+      } catch {
+        // ignore malformed signaling frame
+      }
+    });
+
+    ws.addEventListener('error', () => {
+      clearTimeout(timeoutId);
+      fallback();
+    });
+
+    ws.addEventListener('close', () => {
+      clearTimeout(timeoutId);
+      if (!settled) {
+        fallback();
+      }
+    });
+  } catch {
+    clearTimeout(timeoutId);
+    fallback();
+  }
 });
 
 btnNetplayClose.addEventListener('click', () => {
+  closeNetplaySocket();
   netplayModal.classList.add('hidden');
 });
 
-btnCopyLink.addEventListener('click', () => {
-  shareLinkInput.select();
-  navigator.clipboard.writeText(shareLinkInput.value).then(() => {
+btnCopyLink.addEventListener('click', async () => {
+  const showCopied = () => {
     btnCopyLink.textContent = 'Copiado! ✓';
     setTimeout(() => { btnCopyLink.textContent = 'Copiar Link'; }, 2000);
-  });
+  };
+
+  shareLinkInput.select();
+  if (typeof shareLinkInput.setSelectionRange === 'function') {
+    shareLinkInput.setSelectionRange(0, shareLinkInput.value.length);
+  }
+
+  if (navigator.clipboard?.writeText) {
+    try {
+      await navigator.clipboard.writeText(shareLinkInput.value);
+      showCopied();
+      return;
+    } catch {
+      // Fallback to execCommand for plain HTTP LAN sessions
+    }
+  }
+
+  try {
+    if (document.execCommand('copy')) {
+      showCopied();
+    }
+  } catch {
+    // ignore
+  }
 });
 
 // 8. Filters & Search Listeners

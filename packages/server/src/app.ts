@@ -1,4 +1,5 @@
 import Fastify, { FastifyInstance } from 'fastify';
+import fs from 'node:fs/promises';
 import cors from '@fastify/cors';
 import fastifyStatic from '@fastify/static';
 import websocket from '@fastify/websocket';
@@ -21,12 +22,19 @@ export interface AppOptions {
   checkPidLiveness?: boolean;
   isProcessAlive?: (pid: number) => boolean;
   cacheTtlMs?: number;
+  https?: {
+    key: string | Buffer;
+    cert: string | Buffer;
+  };
+  caCertPath?: string;
 }
 
 export function buildApp(options: AppOptions): FastifyInstance {
-  const app = Fastify({
-    logger: false
-  });
+  const app = (
+    options.https
+      ? Fastify({ logger: false, https: options.https })
+      : Fastify({ logger: false })
+  ) as unknown as FastifyInstance;
 
   app.register(cors, {
     origin: true
@@ -84,6 +92,30 @@ export function buildApp(options: AppOptions): FastifyInstance {
     instance.get('/ws/netplay', { websocket: true }, (socket) => {
       signalingManager.handleConnection(socket);
     });
+  });
+
+  app.get('/cert/retro-pi-hub-ca.crt', async (_request, reply) => {
+    if (!options.caCertPath) {
+      return reply.status(404).send({
+        error: 'CA_NOT_CONFIGURED',
+        message: 'Local CA certificate is not configured on this server.'
+      });
+    }
+
+    try {
+      const pem = await fs.readFile(options.caCertPath);
+      return reply
+        .status(200)
+        .header('Content-Type', 'application/x-x509-ca-cert')
+        .header('Content-Disposition', 'attachment; filename="retro-pi-hub-ca.crt"')
+        .header('Cache-Control', 'no-store')
+        .send(pem);
+    } catch {
+      return reply.status(404).send({
+        error: 'CA_NOT_FOUND',
+        message: 'Local CA certificate file was not found.'
+      });
+    }
   });
 
   return app;

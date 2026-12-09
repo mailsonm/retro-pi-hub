@@ -1,4 +1,4 @@
-const CACHE_NAME = 'retro-pi-hub-v3';
+const CACHE_NAME = 'retro-pi-hub-v4';
 const ASSETS_TO_CACHE = [
   '/',
   '/index.html',
@@ -6,6 +6,9 @@ const ASSETS_TO_CACHE = [
   '/app.js',
   '/manifest.json',
   '/icon.svg',
+  '/icon-192.png',
+  '/icon-512.png',
+  '/icon-maskable-512.png',
   '/services/catalog-filter.service.js',
   '/services/save-sync-manager.service.js',
   '/services/rom-cache.service.js',
@@ -30,8 +33,8 @@ self.addEventListener('activate', (event) => {
 });
 
 self.addEventListener('fetch', (event) => {
-  if (event.request.url.includes('/api/')) {
-    // Always fetch API dynamically
+  if (event.request.url.includes('/api/') || event.request.url.includes('/cert/')) {
+    // Always fetch API and TLS CA cert dynamically
     return;
   }
   event.respondWith(

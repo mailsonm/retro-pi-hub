@@ -17,10 +17,17 @@ KillMode=process
 # Environment configuration
 Environment=NODE_ENV=production
 Environment=PORT=3000
+Environment=HTTPS_PORT=443
 Environment=HOST=0.0.0.0
 Environment=ROMS_DIR=/home/pi/RetroPie/roms
 Environment=SAVES_DIR=/home/pi/RetroPie/roms
 Environment=TV_LOCK_FILE=/dev/shm/retroarch_active.json
+Environment=TLS_CERT_PATH=/home/pi/.retro-pi-hub/certs/server.crt
+Environment=TLS_KEY_PATH=/home/pi/.retro-pi-hub/certs/server.key
+Environment=CA_CERT_PATH=/home/pi/.retro-pi-hub/certs/retro-pi-hub-ca.crt
+
+# Allow binding privileged port 443 without running Node as root
+AmbientCapabilities=CAP_NET_BIND_SERVICE
 
 # Process priorities
 Nice=5

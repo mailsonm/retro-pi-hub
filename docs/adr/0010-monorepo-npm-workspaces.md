@@ -25,3 +25,7 @@ We adopt a **monorepo with npm workspaces** (`npm` >= 9 / Node >= 20):
 
 ### Negative / Trade-offs
 - Root workspace requires running dependency install and orchestrating package scripts (`npm run build --workspaces`).
+
+## Amendment (2026-12-08)
+- `packages/server` performs stateless on-demand reads of `/dev/shm/retroarch_active.json` via [`TvLockService`](../../packages/server/src/services/tv-lock.service.ts) rather than running an active inotify hook listener.
+- `packages/client` compiles TypeScript services via `tsc` and copies [`packages/client/static/`](../../packages/client/static/) into `dist/` without a Vite bundler; browser-loaded service modules avoid bare `@retro-pi-hub/shared` runtime imports (type-only imports are used where needed).

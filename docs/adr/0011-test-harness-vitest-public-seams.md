@@ -22,3 +22,6 @@ We standardize on **Vitest** across all workspaces:
 
 ### Negative / Trade-offs
 - Integration with native browser APIs (such as WebRTC `RTCPeerConnection` or Gamepad API) requires lightweight mocks or polyfills in the test runner environment.
+
+## Amendment (2026-12-08)
+- Because `packages/client` ships static HTML/JS plus exported TypeScript services instead of Vue 3 components/stores, [`packages/client/tests/`](../../packages/client/tests/) tests exported service seams directly in Vitest using dependency injection and `vi.fn()` mocks rather than `@vue/test-utils` and `msw`.

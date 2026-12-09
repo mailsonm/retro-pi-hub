@@ -25,3 +25,8 @@ When playing on the PWA client, in-game saves are triggered by the game's intern
 
 ### Negative / Trade-offs
 - Browsers have payload size limits on `keepalive`/`sendBeacon` (typically 64KB), but battery saves (SRAM) are almost always between 512 bytes and 32KB (rarely exceeding 64KB for 8/16-bit retro platforms).
+
+## Amendment (2026-12-08)
+- [`app.js`](../../packages/client/static/app.js) wires `EJS_onSaveSave`, `visibilitychange` (`hidden`), `beforeunload`, and explicit quit to [`SaveSyncManager`](../../packages/client/src/services/save-sync-manager.service.ts), loads existing saves via `GET /api/saves/:system/:rom?slot=tv_shared` (`EJS_loadSaveURL`), and enforces optimistic concurrency via `X-Save-Sha256` -> `baseSha256`.
+- To work on plain `http://<pi-ip>:3000` LAN origins where `crypto.subtle` is `undefined`, client hashing uses pure-TS `sha256Hex` and chunked `uint8ArrayToBase64` ([`sha256.service.ts`](../../packages/client/src/services/sha256.service.ts)).
+- Unload `fetch(..., { keepalive: true })` is guarded to serialized payloads `<= 60 KiB`, falling back to standard `fetch` for larger saves (e.g., PSX/N64/NDS) so browsers do not abort requests over the 64 KiB `keepalive` limit.

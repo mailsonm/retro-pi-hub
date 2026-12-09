@@ -5,7 +5,7 @@ Documento vivo de arquitetura, domínio e glossário ubíquo (*Ubiquitous Langua
 ---
 
 ## 🎯 Visão do Projeto
-O **Retro-Pi Hub** é uma plataforma que transforma o Raspberry Pi (ou servidor doméstico de emulação) em uma central de retro gaming distribuída para a rede local. Ele expõe uma aplicação web moderna (PWA) permitindo jogar títulos retro diretamente no navegador (smartphones, PCs, notebooks e Smart TVs) via WebAssembly (**EmulatorJS**), oferecendo multiplayer de baixa latência em rede local via **WebRTC / Netplay** e sincronização contínua de progresso (saves) com a sessão nativa conectada à TV.
+O **Retro-Pi Hub** transforma um Raspberry Pi (com RetroPie ou Raspberry Pi OS) em uma central de retro gaming para a rede local (LAN). Ele serve uma aplicação web leve permitindo jogar títulos clássicos diretamente no navegador (smartphones, tablets e PCs) via WebAssembly auto-hospedado (**EmulatorJS**), sincronizar saves de bateria (**SRAM / `.srm`**) bidirecionalmente com a TV da sala (RetroArch) com proteção por lock e concorrência otimista, além de fornecer sinalização WebSocket (`/ws/netplay`) como base experimental para Netplay P2P na v2.
 
 ---
 
@@ -13,24 +13,20 @@ O **Retro-Pi Hub** é uma plataforma que transforma o Raspberry Pi (ou servidor 
 
 | Termo | Definição | Contexto de Uso |
 | :--- | :--- | :--- |
-| **Hub Server** | Servidor backend leve rodando no Raspberry Pi (`packages/server`: Fastify + TypeScript) que indexa ROMs, expõe API REST/WebSocket, gerencia conflitos de saves e atua como servidor de sinalização WebRTC. | Backend / Infraestrutura |
-| **PWA Client** | Aplicação web progressiva instalável (`packages/client`: Vue 3 + Vite), responsiva, com suporte a gamepads virtuais touch e gamepads Bluetooth/USB físicos via Gamepad API. | Frontend / Cliente |
-| **Shared Protocol Core** | Módulo de contratos (`packages/shared`) contendo tipos TypeScript, DTOs de saves, schemas e eventos de sinalização WebRTC compartilhados. | Contratos / Tipagem |
-| **EmulatorJS** | Runtime WebAssembly no navegador empacotando cores Libretro compilados com Emscripten, executando a emulação 100% no cliente sem sobrecarregar a CPU do Raspberry Pi. | Emulação Web |
-| **Self-Hosted WASM Bundle** | Cores e scripts do EmulatorJS armazenados localmente no Pi e servidos em `/emulatorjs/`, garantindo funcionamento 100% offline (air-gapped). | Emulação Web / Offline |
-| **SRAM (Battery Save / .srm / .sav)** | Memória não-volátil do cartucho salva pelo jogo. Binário padronizado e portável entre o RetroArch nativo (Linux/ARM na TV) e o core WASM no navegador. | Persistência / Saves |
-| **Save State (.state)** | Snapshot bruto da memória e registradores do emulador em tempo de execução. Mantido estritamente local no navegador do cliente (IndexedDB). Não sincronizado com a TV. | Persistência / Volátil |
-| **Active TV Lock** | Bloqueio lógico ativado quando o RetroArch nativo está em execução na TV, impedindo que clientes web sobrescrevam concorrentemente o save `.srm` oficial da TV. | Sincronização / Concorrência |
-| **Runcommand Hooks** | Scripts de ciclo de vida do RetroPie (`runcommand-onstart.sh`/`runcommand-onend.sh`) que mantêm o estado de jogo ativo em `/dev/shm/retroarch_active.json`. | Hardware / Host |
-| **Debounced SRAM Sync** | Ciclo de persistência com debounce de 3 segundos nas escritas em memória do emulador e despacho garantido via `fetch(..., { keepalive: true })` no encerramento da aba. | Persistência / Lifecycle |
-| **Save Revision Snapshot** | Cópia imutável com carimbo de data/hora mantida pelo Hub antes de cada gravação no arquivo `.srm`, garantindo recuperação histórica contra sobrescritas indesejadas. | Persistência / Auditoria |
-| **Profile Slot** | Identificador de usuário/perfil (ex.: `tv_shared`, `user1`, `guest`) que isola versões de save, com capacidade de promover um slot para o save da TV. | Domínio / Usuários |
-| **Signaling Server** | Mecanismo WebSocket no Hub (`/ws/netplay`) para troca de metadados SDP e ICE candidates entre pares WebRTC antes de abrir o DataChannel P2P. | Rede / Netplay |
-| **WebRTC DataChannel** | Canal P2P direto (via SCTP/UDP) entre os navegadores dos jogadores para transmissão de inputs de controle com latência mínima (<16ms) e baixo jitter. | Rede / Multiplayer |
-| **Room Code / QR Join** | Código alfanumérico curto (4 caracteres) e QR Code gerados pelo Host para entrada instantânea de convidados na mesma LAN. | Rede / Descoberta |
-| **TV Session (RetroArch Host)** | Instância nativa de emulação rodando no Raspberry Pi conectada à TV via HDMI (ex.: RetroPie / EmulationStation / RetroArch). | Hardware / Host |
-| **Save Sync Engine** | Módulo do Hub encarregado de detectar alterações de saves (in-game), mediar bloqueio de escrita (lock de sessão ativa) e sincronizar entre TV e clientes web. | Sincronização |
-| **ROM Vault** | Repositório central de arquivos de jogos organizado por plataforma no storage local do Raspberry Pi (`/home/pi/RetroPie/roms/<system>/`). | Storage / Dados |
+| **Hub Server** | Daemon Fastify + TypeScript em Node.js 20+ LTS ([`packages/server/src/index.ts`](packages/server/src/index.ts), [`app.ts`](packages/server/src/app.ts)) que indexa ROMs e `gamelist.xml`, faz streaming HTTP Range de ROMs/mídias, gerencia saves/snapshots/TV lock e atua como servidor de sinalização `/ws/netplay`. | Backend / Infraestrutura |
+| **Web Client** | Interface web estática ([`packages/client/static/index.html`](packages/client/static/index.html), [`app.js`](packages/client/static/app.js), [`style.css`](packages/client/static/style.css)) integrada a módulos TypeScript compilados (`tsc`) em [`packages/client/src/services/`](packages/client/src/services/save-sync-manager.service.ts). Delega touch virtual, Gamepad API e cache de ROMs ao runtime nativo do EmulatorJS. | Frontend / Cliente |
+| **Shared Protocol Core** | Fonte única de verdade para DTOs, `SUPPORTED_SYSTEMS` (12 sistemas), `canonicalRomStem`, `isValidSlotName` e validadores ([`packages/shared/src/index.ts`](packages/shared/src/index.ts)). | Contratos / Tipagem |
+| **EmulatorJS** | Runtime WebAssembly no navegador empacotando cores Libretro (Emscripten) e controles touch/gamepad nativos, executando a emulação 100% no cliente sem sobrecarregar a CPU do Raspberry Pi. | Emulação Web |
+| **Self-Hosted WASM Bundle** | Ativos do EmulatorJS (`loader.js`, `emulator.min.js`, cores `.wasm`) provisionados em `public/emulatorjs/` via [`scripts/setup-pi.sh`](scripts/setup-pi.sh) e servidos em `/emulatorjs/` para operação sem internet na LAN. | Emulação Web / Offline |
+| **SRAM (Battery Save / `.srm` / `.sav`)** | Memória não-volátil do cartucho compartilhada entre RetroArch nativo (TV) e WASM (navegador) usando o mesmo prefixo canônico (`canonicalRomStem`). | Persistência / Saves |
+| **Save State (`.state`)** | Snapshot bruto da memória do emulador em execução. Mantido estritamente local no navegador; nunca sincronizado com a TV. | Persistência / Volátil |
+| **Active TV Lock (`TvLockService`)** | Leitura stateless sob demanda de `/dev/shm/retroarch_active.json` ([`tv-lock.service.ts`](packages/server/src/services/tv-lock.service.ts)) com verificação opcional de liveness do PID (`process.kill(pid, 0)`), bloqueando sobrescritas em `tv_shared` (`409 LOCKED_BY_TV`) enquanto o RetroArch estiver ativo. | Sincronização / Concorrência |
+| **Runcommand Hooks** | Scripts [`runcommand-onstart.sh`](scripts/retropie/runcommand-onstart.sh) (gravando `PID=$PPID` do `runcommand.sh`) e [`runcommand-onend.sh`](scripts/retropie/runcommand-onend.sh) instalados por [`install-retropie-hooks.sh`](scripts/install-retropie-hooks.sh). | Hardware / Host |
+| **Debounced SRAM Sync** | Debounce de 3 segundos em [`SaveSyncManager`](packages/client/src/services/save-sync-manager.service.ts) com hash SHA-256 em TypeScript puro ([`sha256.service.ts`](packages/client/src/services/sha256.service.ts)) para contextos HTTP LAN sem `crypto.subtle`, validação `baseSha256` e flush em `visibilitychange`/`beforeunload` (`keepalive: true` para payloads <= 60 KiB). | Persistência / Lifecycle |
+| **Save Revision Snapshot** | Cópia de backup gravada antes de sobrescrever um save em `<savesDir>/snapshots/<system>/<stem>.<slot>.<timestamp>.srm.bak` (mantendo as últimas 5 revisões por slot). | Persistência / Auditoria |
+| **Profile Slot** | Identificador de slot (`tv_shared` ou slot nomeado `[a-zA-Z0-9_-]{1,32}`) em [`SaveSyncService`](packages/server/src/services/save-sync.service.ts), com suporte a promoção via `POST /api/saves/:system/:rom/promote`. | Domínio / Usuários |
+| **Signaling Server (Experimental)** | Servidor WebSocket [`NetplaySignalingManager`](packages/server/src/signaling/netplay-signaling.ts) em `/ws/netplay` para salas de 4 caracteres e relay de SDP/ICE. A camada completa de `RTCDataChannel` e lockstep/rollback WASM fica para a v2. | Rede / Netplay (v2) |
+| **ROM Vault & Metadata** | Diretórios planos por plataforma (`/home/pi/RetroPie/roms/<system>/`), metadados `gamelist.xml` ([`gamelist-parser.service.ts`](packages/server/src/services/gamelist-parser.service.ts)), scraper Python ([`scrape_metadata.py`](scripts/scrape_metadata.py)) e streaming de capas ([`media.routes.ts`](packages/server/src/routes/media.routes.ts)). | Storage / Dados |
 
 ---
 
@@ -38,22 +34,23 @@ O **Retro-Pi Hub** é uma plataforma que transforma o Raspberry Pi (ou servidor 
 
 | ADR | Título | Status |
 | :--- | :--- | :--- |
-| [ADR-0001](file:///home/mailson/Documentos/GitHub/retro-pi-hub/docs/adr/0001-backend-runtime-fastify-typescript.md) | Backend Runtime and Framework: Node.js + Fastify + TypeScript | Aceito |
-| [ADR-0002](file:///home/mailson/Documentos/GitHub/retro-pi-hub/docs/adr/0002-save-sync-sram-concurrency-lock.md) | Save Synchronization Strategy: SRAM Format with Concurrency Lock | Aceito |
-| [ADR-0003](file:///home/mailson/Documentos/GitHub/retro-pi-hub/docs/adr/0003-netplay-webrtc-datachannel-signaling.md) | Netplay Architecture: WebRTC DataChannel with Local WebSocket Signaling | Aceito |
-| [ADR-0004](file:///home/mailson/Documentos/GitHub/retro-pi-hub/docs/adr/0004-rom-delivery-range-indexeddb-cache.md) | ROM Delivery and Caching Strategy: HTTP Range Requests & IndexedDB | Aceito |
-| [ADR-0005](file:///home/mailson/Documentos/GitHub/retro-pi-hub/docs/adr/0005-multi-profile-save-versioning.md) | Save Management: Multi-Profile Versioning with Shared TV Default | Aceito |
-| [ADR-0006](file:///home/mailson/Documentos/GitHub/retro-pi-hub/docs/adr/0006-offline-self-hosted-emulatorjs.md) | Offline-First Self-Hosted EmulatorJS Distribution | Aceito |
-| [ADR-0007](file:///home/mailson/Documentos/GitHub/retro-pi-hub/docs/adr/0007-tv-session-detection-hooks-and-fallback.md) | TV Session Detection: Runcommand Hooks with Process Fallback | Aceito |
-| [ADR-0008](file:///home/mailson/Documentos/GitHub/retro-pi-hub/docs/adr/0008-sram-sync-debounced-lifecycle.md) | SRAM Synchronization Lifecycle: Debounced Events and Beacon Exit | Aceito |
-| [ADR-0009](file:///home/mailson/Documentos/GitHub/retro-pi-hub/docs/adr/0009-frontend-vue3-vite-netplay-discovery.md) | Frontend Architecture: Vue 3, Vite, Pinia, Vitest & Netplay Discovery | Aceito |
-| [ADR-0010](file:///home/mailson/Documentos/GitHub/retro-pi-hub/docs/adr/0010-monorepo-npm-workspaces.md) | Monorepo Topology: npm Workspaces (`packages/{shared,server,client}`) | Aceito |
-| [ADR-0011](file:///home/mailson/Documentos/GitHub/retro-pi-hub/docs/adr/0011-test-harness-vitest-public-seams.md) | Test Harness: Unified Vitest on Public Seams | Aceito |
+| [ADR-0001](docs/adr/0001-backend-runtime-fastify-typescript.md) | Backend Runtime and Framework: Node.js + Fastify + TypeScript | Aceito (Emendado 2026-12-08) |
+| [ADR-0002](docs/adr/0002-save-sync-sram-concurrency-lock.md) | Save Synchronization Strategy: SRAM Format with Concurrency Lock | Aceito |
+| [ADR-0003](docs/adr/0003-netplay-webrtc-datachannel-signaling.md) | Netplay Architecture: WebRTC DataChannel with Local WebSocket Signaling | Aceito (Emendado 2026-12-08) |
+| [ADR-0004](docs/adr/0004-rom-delivery-range-indexeddb-cache.md) | ROM Delivery and Caching Strategy: HTTP Range Requests & IndexedDB | Aceito (Emendado 2026-12-08) |
+| [ADR-0005](docs/adr/0005-multi-profile-save-versioning.md) | Save Management: Multi-Profile Versioning with Shared TV Default | Aceito |
+| [ADR-0006](docs/adr/0006-offline-self-hosted-emulatorjs.md) | Offline-First Self-Hosted EmulatorJS Distribution | Aceito (Emendado 2026-12-08) |
+| [ADR-0007](docs/adr/0007-tv-session-detection-hooks-and-fallback.md) | TV Session Detection: Runcommand Hooks with Process Fallback | Aceito (Emendado 2026-12-08) |
+| [ADR-0008](docs/adr/0008-sram-sync-debounced-lifecycle.md) | SRAM Synchronization Lifecycle: Debounced Events and Beacon Exit | Aceito (Emendado 2026-12-08) |
+| [ADR-0009](docs/adr/0009-frontend-vue3-vite-netplay-discovery.md) | Frontend Architecture: Static TS Client & Netplay Discovery | Aceito (Emendado 2026-12-08) |
+| [ADR-0010](docs/adr/0010-monorepo-npm-workspaces.md) | Monorepo Topology: npm Workspaces (`packages/{shared,server,client}`) | Aceito (Emendado 2026-12-08) |
+| [ADR-0011](docs/adr/0011-test-harness-vitest-public-seams.md) | Test Harness: Unified Vitest on Public Seams | Aceito (Emendado 2026-12-08) |
 
 ---
 
 ## 📐 Fronteiras Arquiteturais (Bounding Contexts)
-1. **Catalog & ROM Management (`packages/server` + `packages/shared`):** Indexação de sistemas e títulos em `/home/pi/RetroPie/roms/`, metadados e streaming de binários com suporte a `Range Requests`.
-2. **Emulation Runtime & UI (`packages/client`):** Interface Vue 3 PWA, inicialização do EmulatorJS com ROM em memória (cache IndexedDB), mapeamento de Gamepad API e Virtual Touch Controls.
-3. **Netplay & Signaling Engine (`packages/server` + `packages/client`):** Handshake WebSocket (`/ws/netplay`) para pareamento de salas via Room Code/QR Code e canais WebRTC DataChannel P2P para sincronização de inputs.
-4. **Save & State Synchronization (`packages/server` + `packages/client`):** Listener de hooks do RetroPie (`/dev/shm/retroarch_active.json`), motor de snapshot de revisões históricas e API de sync de SRAM com concorrência mediada.
+
+1. **Catalog, Metadata & Media ([`packages/server`](packages/server/src/services/catalog.service.ts) + [`packages/shared`](packages/shared/src/catalog.ts)):** Indexação plana por sistema em `ROMS_DIR/<system>/`, deduplicação multi-região (PT-BR/USA), cache em memória com TTL (`30000` ms no daemon) e `POST /api/catalog/rescan`, parsing de `gamelist.xml` ([`gamelist-parser.service.ts`](packages/server/src/services/gamelist-parser.service.ts)), streaming de capas (`/api/media/:system/*`) e streaming de ROMs com `Range Requests` (`200`/`206`/`416`) via [`rom-stream.service.ts`](packages/server/src/services/rom-stream.service.ts).
+2. **Emulation Runtime & Web UI ([`packages/client`](packages/client/static/app.js)):** UI estática com filtros por plataforma/PT-BR/Multiplayer/Gênero/Favoritos ([`favorites.service.ts`](packages/client/src/services/favorites.service.ts)), preferências de RetroAchievements e touch controls, carga preferencial do EmulatorJS auto-hospedado (`/emulatorjs/loader.js`), controles touch/gamepad e cache gerenciados nativamente pelo EmulatorJS.
+3. **Netplay Signaling Foundation ([`packages/server`](packages/server/src/signaling/netplay-signaling.ts) + [`packages/client`](packages/client/src/services/netplay-coordinator.service.ts)):** Handshake WebSocket em `/ws/netplay` para criação de salas de 4 caracteres, relay SDP/ICE (`targetPeerId`), limpeza de peers desconectados e poda de salas expiradas (base experimental para a v2 do Netplay P2P).
+4. **Save & TV Lock Synchronization ([`packages/server`](packages/server/src/services/save-sync.service.ts) + [`packages/client`](packages/client/src/services/save-sync-manager.service.ts) + [`scripts/retropie/`](scripts/retropie/runcommand-onstart.sh)):** Hooks `runcommand` gravando `PID=$PPID` em `/dev/shm/retroarch_active.json`, leitura stateless com verificação de liveness em `TvLockService`, download binário de `.srm` (`GET /api/saves/:system/:rom`), upload com SHA-256 em TS puro e `baseSha256`, listagem/promoção de slots e até 5 snapshots de backup por slot.

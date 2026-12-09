@@ -19,3 +19,7 @@ Multiplayer retro gaming requires deterministic input transmission with sub-fram
 
 ### Negative / Trade-offs
 - Network connectivity relies on WebRTC peer connection success (in isolated or restrictive Wi-Fi subnets, STUN/TURN might be needed if peers cannot reach each other directly via mDNS/LAN IP).
+
+## Amendment (2026-12-08)
+- [`NetplaySignalingManager`](../../packages/server/src/signaling/netplay-signaling.ts) (`/ws/netplay`) implements the signaling foundation: 4-character room creation, `join_room`, targeted (`targetPeerId`) and room-broadcast SDP/ICE relay, clean disconnect tracking, and TTL room pruning.
+- Live `RTCPeerConnection` / `RTCDataChannel` transport and deterministic WebAssembly lockstep/rollback input synchronization in EmulatorJS are deferred to **v2**.

@@ -21,3 +21,7 @@ We adopt **Node.js (v20+ LTS)** with **Fastify** and **TypeScript**.
 ### Negative / Trade-offs
 - Node.js runtime must be installed on the Raspberry Pi (standard in modern Linux distros).
 - Requires a build step (TypeScript compilation / bundling via `tsx` or `tsup`/`esbuild`).
+
+## Amendment (2026-12-08)
+- [`scripts/setup-pi.sh`](../../scripts/setup-pi.sh) now checks for and installs **Node.js `v20.18.0` LTS** (detecting `armv7l`, `aarch64`/`arm64`, or `x86_64`), aligning runtime provisioning with the `v20+ LTS` requirement.
+- [`scripts/retropi-hub.service`](../../scripts/retropi-hub.service) sets `Nice=5` and `IOSchedulingClass=best-effort` so Node.js yields CPU and MicroSD I/O priority to RetroArch on Raspberry Pi 3B.

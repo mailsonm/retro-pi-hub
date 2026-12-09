@@ -21,3 +21,8 @@ ROM libraries can contain hundreds of gigabytes (spanning from small NES/SNES/Ge
 ### Negative / Trade-offs
 - First launch of large games (e.g., PSX `.chd` or `.bin`) requires full download time.
 - Browsers enforce storage quotas per origin (though usually >1GB on modern mobile/desktop).
+
+## Amendment (2026-12-08)
+- [`RomStreamService`](../../packages/server/src/services/rom-stream.service.ts) streams ROMs with `200 OK`, `206 Partial Content` (including HTTP suffix ranges `bytes=-N`), `Accept-Ranges: bytes`, and `416` without `ETag` or HTTP compression.
+- [`CatalogService`](../../packages/server/src/services/catalog.service.ts) scans flat per-system directories with 30s TTL in-memory caching (`POST /api/catalog/rescan`), `gamelist.xml` metadata, and multi-region deduplication (omitting ROM content hashes from `RomItemDTO`).
+- Client-side ROM and core caching is delegated to EmulatorJS's native cache manager (`EJS_Buttons.cacheManager`) rather than a custom `IndexedDB` LRU store, avoiding duplicate buffering of large disc images.

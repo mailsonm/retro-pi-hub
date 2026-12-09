@@ -31,3 +31,8 @@ The user interface must serve multiple purposes:
 
 ### Negative / Trade-offs
 - Virtual touch controls require careful tuning for tactile responsiveness and preventing touch ghosting.
+
+## Amendment (2026-12-08)
+- Replaced the Vue 3 + Vite + Pinia runtime bundle with static HTML/CSS/vanilla JS ([`packages/client/static/`](../../packages/client/static/)) importing TypeScript service modules compiled by `tsc` (`packages/client/src/services/` -> `dist/services/`), eliminating bundler overhead while retaining unit-tested service seams.
+- On-screen touch controls (`EJS_VirtualGamepad`) and physical Gamepad API mapping (`EJS_Buttons.gamepad`) are delegated to EmulatorJS native controls rather than a custom Canvas/SVG overlay.
+- Netplay modal requests a server-generated 4-character room code over `/ws/netplay`, constructs `/#join=<roomCode>` with a plain-HTTP clipboard fallback (`document.execCommand('copy')`), and keeps `generateJoinQrSvg` as a lightweight decorative badge until v2 scannable QR generation.

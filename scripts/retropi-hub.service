@@ -23,7 +23,8 @@ Environment=SAVES_DIR=/home/pi/RetroPie/roms
 Environment=TV_LOCK_FILE=/dev/shm/retroarch_active.json
 
 # Process priorities
-Nice=-5
+Nice=5
+IOSchedulingClass=best-effort
 
 [Install]
 WantedBy=multi-user.target

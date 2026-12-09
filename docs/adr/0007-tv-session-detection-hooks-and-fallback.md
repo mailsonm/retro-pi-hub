@@ -23,3 +23,7 @@ To prevent race conditions where a web player overwrites an in-game save while t
 
 ### Negative / Trade-offs
 - Initial setup requires placing or symlinking the hook scripts in RetroPie's configuration directory.
+
+## Amendment (2026-12-08)
+- Simplified [`TvLockService`](../../packages/server/src/services/tv-lock.service.ts) to perform stateless on-demand `fs.readFile` checks of `/dev/shm/retroarch_active.json` per API request, removing `fs.watch`/inotify state and `pgrep -x retroarch` polling.
+- [`runcommand-onstart.sh`](../../scripts/retropie/runcommand-onstart.sh) records `PID=$PPID` (the live `runcommand.sh` parent PID rather than the transient hook subshell), and `TvLockService` verifies PID liveness via `process.kill(pid, 0)` when `checkPidLiveness: true` (enabled in the server daemon) to prevent stale deadlocks after crashes.

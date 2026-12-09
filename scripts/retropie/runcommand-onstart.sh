@@ -15,7 +15,7 @@ COMMAND="$4"
 if [ -n "$ROM_PATH" ]; then
     ROM_FILENAME=$(basename "$ROM_PATH")
     ROM_NAME="${ROM_FILENAME%.*}"
-    PID=$$
+    PID=$PPID
     STARTED_AT=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
 
     # Atomic write to RAM-backed /dev/shm

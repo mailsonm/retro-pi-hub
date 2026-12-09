@@ -1,6 +1,6 @@
 # 🎮 Retro-Pi Hub
 
-> **Distributed Local-Network Retro Gaming Hub with PWA, WebAssembly EmulatorJS & WebRTC Netplay**
+> **Local-Network Retro Gaming Hub with Self-Hosted EmulatorJS, Bidirectional SRAM Sync & Experimental WebSocket Signaling**
 
 ---
 
@@ -14,7 +14,7 @@
 ## 🇺🇸 English
 
 ### Overview
-**Retro-Pi Hub** turns your Raspberry Pi 3B/4/5 (running RetroPie or Raspberry Pi OS) into a local-network retro gaming server. Players can browse ROMs, play in any modern browser via in-browser WebAssembly (**EmulatorJS**), persist and sync in-game battery saves (**SRAM / `.srm`**) bidirectionally with the living room TV, and join multiplayer co-op sessions over low-latency **WebRTC DataChannels**.
+**Retro-Pi Hub** turns your Raspberry Pi 3B/4/5 (running RetroPie or Raspberry Pi OS) into a local-network retro gaming server. Players on the same LAN can browse ROMs (with `gamelist.xml` metadata, boxart, favorites, and multi-region deduplication), play in any modern browser via self-hosted WebAssembly (**EmulatorJS**), load and sync in-game battery saves (**SRAM / `.srm`**) bidirectionally with the living room TV (RetroArch) protected by Active TV Lock and `baseSha256` concurrency checks, and test the experimental `/ws/netplay` WebSocket signaling foundation (full P2P `RTCDataChannel` WASM sync is planned for v2).
 
 ### Quick Start on Raspberry Pi 3B / RetroPie
 
@@ -28,6 +28,7 @@
    cd retro-pi-hub
    sudo bash scripts/setup-pi.sh
    ```
+   *The installer ensures **Node.js 20 LTS**, provisions self-hosted EmulatorJS assets into `public/emulatorjs/` for offline `/emulatorjs/` serving (or prints offline copy instructions if air-gapped), builds all workspace packages, installs RetroPie `runcommand` hooks, and configures the `retropi-hub.service` `systemd` unit (`Nice=5`, `IOSchedulingClass=best-effort`).*
 4. **Play:**
    Open any mobile or desktop browser on the same Wi-Fi and navigate to:
    `http://<raspberry-pi-ip>:3000`
@@ -37,7 +38,7 @@
 ## 🇧🇷 Português (Brasil)
 
 ### Visão Geral
-O **Retro-Pi Hub** transforma seu Raspberry Pi 3B/4/5 (com RetroPie ou Raspberry Pi OS) em uma central de emulação distribuída para a rede doméstica. Os jogadores podem navegar pelo catálogo de ROMs, jogar diretamente no navegador via WebAssembly (**EmulatorJS**), sincronizar o progresso de bateria (**SRAM / `.srm`**) bidirecionalmente com a TV da sala (RetroArch) e disputar partidas multiplayer de baixíssima latência via **WebRTC DataChannel**.
+O **Retro-Pi Hub** transforma seu Raspberry Pi 3B/4/5 (com RetroPie ou Raspberry Pi OS) em uma central de emulação distribuída para a rede doméstica. Os jogadores na mesma LAN podem navegar pelo catálogo de ROMs (com metadados de `gamelist.xml`, capas, favoritos e deduplicação multi-região), jogar no navegador via WebAssembly auto-hospedado (**EmulatorJS**), carregar e sincronizar saves de bateria (**SRAM / `.srm`**) bidirecionalmente com a TV da sala (RetroArch) com proteção de lock ativo e verificação `baseSha256`, além de contar com a base experimental de sinalização WebSocket `/ws/netplay` (sincronização P2P completa via `RTCDataChannel` prevista para a v2).
 
 ### Como colocar no Cartão SD e no Raspberry Pi 3B
 
@@ -52,7 +53,7 @@ O **Retro-Pi Hub** transforma seu Raspberry Pi 3B/4/5 (com RetroPie ou Raspberry
    cd retro-pi-hub
    sudo bash scripts/setup-pi.sh
    ```
-   *O instalador baixa o Node.js 20 LTS, compila os pacotes, configura os hooks de detecção da TV no RetroPie e cria o serviço em segundo plano no `systemd`.*
+   *O instalador garante o **Node.js 20 LTS**, provisiona os arquivos do EmulatorJS em `public/emulatorjs/` para servir `/emulatorjs/` offline (ou exibe instruções de cópia manual caso esteja sem internet), compila os pacotes, instala os hooks do `runcommand` no RetroPie e configura o serviço `systemd` (`Nice=5`, `IOSchedulingClass=best-effort`).*
 4. **Jogar no Celular, Tablet ou PC:**
    No navegador de qualquer aparelho conectado no mesmo Wi-Fi da casa, acesse:
    `http://<ip-do-raspberry-pi>:3000`
@@ -62,7 +63,7 @@ O **Retro-Pi Hub** transforma seu Raspberry Pi 3B/4/5 (com RetroPie ou Raspberry
 ## 🇪🇸 Español
 
 ### Descripción General
-**Retro-Pi Hub** convierte su Raspberry Pi 3B/4/5 (con RetroPie o Raspberry Pi OS) en un centro de juegos retro distribuido en red local. Permite explorar el catálogo de ROMs, jugar directamente en el navegador mediante WebAssembly (**EmulatorJS**), sincronizar partidas guardadas de batería (**SRAM / `.srm`**) bidireccionalmente con el televisor y jugar en multijugador con bajísima latencia vía **WebRTC DataChannel**.
+**Retro-Pi Hub** convierte su Raspberry Pi 3B/4/5 (con RetroPie o Raspberry Pi OS) en un centro de juegos retro en red local. Permite explorar el catálogo de ROMs (con metadatos `gamelist.xml`, carátulas, favoritos y deduplicación multirregión), jugar en el navegador mediante WebAssembly autoalojado (**EmulatorJS**), cargar y sincronizar partidas guardadas de batería (**SRAM / `.srm`**) de forma bidireccional con el televisor (RetroArch) mediante bloqueo de sesión activa y control de concurrencia `baseSha256`, e incluye la base experimental de señalización WebSocket `/ws/netplay` (sincronización P2P completa vía `RTCDataChannel` planificada para v2).
 
 ### Pasos para Instalar en Raspberry Pi 3B con Tarjeta SD
 
@@ -77,6 +78,7 @@ O **Retro-Pi Hub** transforma seu Raspberry Pi 3B/4/5 (com RetroPie ou Raspberry
    cd retro-pi-hub
    sudo bash scripts/setup-pi.sh
    ```
+   *El instalador configura **Node.js 20 LTS**, descarga los archivos de EmulatorJS en `public/emulatorjs/` para servir `/emulatorjs/` sin internet (o muestra instrucciones de copia manual si está desconectado), compila todos los paquetes, instala los hooks de `runcommand` en RetroPie y configura el servicio `systemd` (`Nice=5`, `IOSchedulingClass=best-effort`).*
 4. **Acceder desde cualquier dispositivo:**
    Abra el navegador en su smartphone o PC en la misma red local:
    `http://<ip-de-la-pi>:3000`
@@ -85,6 +87,7 @@ O **Retro-Pi Hub** transforma seu Raspberry Pi 3B/4/5 (com RetroPie ou Raspberry
 
 ## 🧪 Testing & Verification
 ```bash
-npm test        # Runs 44 automated tests across all monorepo packages
-npm run build   # Typechecks and builds shared contracts and server daemon
+npm run typecheck  # Typechecks all monorepo workspace packages
+npm run build      # Builds shared contracts, server daemon, and client static/service bundle
+npm test           # Runs the Vitest suite across shared, server, and client packages
 ```

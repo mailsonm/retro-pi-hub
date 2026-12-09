@@ -14,7 +14,7 @@ const HOME = os.homedir();
 const ROMS_DIR = process.env.ROMS_DIR || path.join(HOME, 'RetroPie', 'roms');
 const SAVES_DIR = process.env.SAVES_DIR || ROMS_DIR;
 const TV_LOCK_FILE = process.env.TV_LOCK_FILE || '/dev/shm/retroarch_active.json';
-const EMULATORJS_DIR = process.env.EMULATORJS_DIR || path.resolve(__dirname, '../../public/emulatorjs');
+const EMULATORJS_DIR = process.env.EMULATORJS_DIR || path.resolve(__dirname, '../../../public/emulatorjs');
 const CLIENT_DIST_DIR = process.env.CLIENT_DIST_DIR || path.resolve(__dirname, '../../client/dist');
 
 async function main() {
@@ -23,7 +23,9 @@ async function main() {
     savesDir: SAVES_DIR,
     tvLockFilePath: TV_LOCK_FILE,
     emulatorJsDir: EMULATORJS_DIR,
-    clientDistDir: CLIENT_DIST_DIR
+    clientDistDir: CLIENT_DIST_DIR,
+    checkPidLiveness: true,
+    cacheTtlMs: 30000
   });
 
   try {

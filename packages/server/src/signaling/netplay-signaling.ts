@@ -5,8 +5,13 @@ import {
   validateSignalingMessage
 } from '@retro-pi-hub/shared';
 
+export interface NetplaySignalingOptions {
+  roomTtlMs?: number;
+}
+
 interface ConnectedPeer {
   id: string;
+  roomPeerId?: string;
   socket: WebSocket;
   roomCode?: string;
   isHost: boolean;
@@ -17,11 +22,19 @@ interface NetplayRoom {
   hostId: string;
   peers: Map<string, ConnectedPeer>;
   createdAt: number;
+  lastActivityAt: number;
 }
+
+const DEFAULT_ROOM_TTL_MS = 30 * 60 * 1000;
 
 export class NetplaySignalingManager {
   private rooms: Map<string, NetplayRoom> = new Map();
   private peers: Map<WebSocket, ConnectedPeer> = new Map();
+  private readonly roomTtlMs: number;
+
+  constructor(options?: NetplaySignalingOptions) {
+    this.roomTtlMs = options?.roomTtlMs ?? DEFAULT_ROOM_TTL_MS;
+  }
 
   handleConnection(socket: WebSocket) {
     const peerId = crypto.randomUUID();
@@ -49,7 +62,24 @@ export class NetplaySignalingManager {
     });
   }
 
+  pruneExpiredRooms(now = Date.now()): void {
+    if (this.roomTtlMs < 0) return;
+
+    for (const [code, room] of this.rooms.entries()) {
+      if (now - room.lastActivityAt >= this.roomTtlMs) {
+        for (const member of room.peers.values()) {
+          member.roomCode = undefined;
+          member.roomPeerId = undefined;
+          member.isHost = false;
+        }
+        this.rooms.delete(code);
+      }
+    }
+  }
+
   private processMessage(peer: ConnectedPeer, msg: unknown) {
+    this.pruneExpiredRooms();
+
     const validation = validateSignalingMessage(msg);
     if (!validation.valid) {
       this.send(peer.socket, {
@@ -61,18 +91,21 @@ export class NetplaySignalingManager {
 
     const message = msg as SignalingMessage;
     const senderId = message.senderId || peer.id;
+    const now = Date.now();
 
     switch (message.action) {
       case 'create_room': {
         const roomCode = this.generateRoomCode();
         peer.isHost = true;
         peer.roomCode = roomCode;
+        peer.roomPeerId = senderId;
 
         const room: NetplayRoom = {
           code: roomCode,
           hostId: senderId,
           peers: new Map([[senderId, peer]]),
-          createdAt: Date.now()
+          createdAt: now,
+          lastActivityAt: now
         };
         this.rooms.set(roomCode, room);
 
@@ -99,6 +132,8 @@ export class NetplaySignalingManager {
 
         peer.isHost = false;
         peer.roomCode = roomCode;
+        peer.roomPeerId = senderId;
+        room.lastActivityAt = now;
         room.peers.set(senderId, peer);
 
         // Notify host that guest joined
@@ -127,7 +162,20 @@ export class NetplaySignalingManager {
         const room = this.rooms.get(roomCode);
         if (!room) return;
 
-        // Relay to other peers in room
+        room.lastActivityAt = now;
+
+        if (message.targetPeerId) {
+          const targetPeer = room.peers.get(message.targetPeerId);
+          if (targetPeer && targetPeer.socket.readyState === WebSocket.OPEN) {
+            this.send(targetPeer.socket, {
+              ...message,
+              senderId
+            });
+          }
+          return;
+        }
+
+        // Broadcast to other peers in room when targetPeerId is omitted
         for (const [targetId, targetPeer] of room.peers.entries()) {
           if (targetId !== senderId && targetPeer.socket.readyState === WebSocket.OPEN) {
             this.send(targetPeer.socket, {
@@ -148,7 +196,8 @@ export class NetplaySignalingManager {
     const room = this.rooms.get(peer.roomCode);
     if (!room) return;
 
-    room.peers.delete(peer.id);
+    const disconnectId = peer.roomPeerId || peer.id;
+    room.peers.delete(disconnectId);
 
     if (peer.isHost) {
       // If host left, notify all and terminate room
@@ -157,7 +206,7 @@ export class NetplaySignalingManager {
           this.send(otherPeer.socket, {
             action: 'peer_left',
             roomCode: room.code,
-            senderId: peer.id
+            senderId: disconnectId
           });
         }
       }
@@ -169,7 +218,7 @@ export class NetplaySignalingManager {
         this.send(host.socket, {
           action: 'peer_left',
           roomCode: room.code,
-          senderId: peer.id
+          senderId: disconnectId
         });
       }
     }
@@ -182,6 +231,7 @@ export class NetplaySignalingManager {
   }
 
   private generateRoomCode(): string {
+    this.pruneExpiredRooms();
     const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // exclude ambiguous 0, O, 1, I
     let code = '';
     do {

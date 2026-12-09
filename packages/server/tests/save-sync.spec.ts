@@ -197,4 +197,57 @@ describe('Seam: SRAM Save Sync & Revision Snapshots (Ticket #05)', () => {
     expect(slots.some((s) => s.slot === 'tv_shared' && s.isTvShared)).toBe(true);
     expect(slots.some((s) => s.slot === 'user1' && !s.isTvShared)).toBe(true);
   });
+
+  it('should seed revision counter from existing snapshots on disk across restarts', async () => {
+    const snesSaves = path.join(savesDir, 'snes');
+    await fs.writeFile(path.join(snesSaves, 'Yoshi.srm'), Buffer.from('v0'));
+
+    for (let i = 1; i <= 3; i++) {
+      const data = Buffer.from(`rev-${i}`);
+      const hash = crypto.createHash('sha256').update(data).digest('hex');
+      const res = await app.inject({
+        method: 'POST',
+        url: '/api/saves/snes/Yoshi/sync',
+        payload: {
+          system: 'snes',
+          romName: 'Yoshi',
+          slot: 'tv_shared',
+          sramBase64: data.toString('base64'),
+          sha256: hash,
+          timestamp: Date.now() + i
+        }
+      });
+      expect(res.statusCode).toBe(200);
+      expect(res.json<SaveSyncResponseDTO>().revision).toBe(i + 1);
+    }
+
+    // Simulate server restart with a fresh buildApp instance
+    const restartedApp = buildApp({
+      romsDir: tempDir,
+      savesDir,
+      tvLockFilePath: lockFilePath
+    });
+    await restartedApp.ready();
+
+    try {
+      const nextData = Buffer.from('rev-after-restart');
+      const nextHash = crypto.createHash('sha256').update(nextData).digest('hex');
+      const resAfterRestart = await restartedApp.inject({
+        method: 'POST',
+        url: '/api/saves/snes/Yoshi.sfc/sync',
+        payload: {
+          system: 'snes',
+          romName: 'Yoshi.sfc',
+          slot: 'tv_shared',
+          sramBase64: nextData.toString('base64'),
+          sha256: nextHash,
+          timestamp: Date.now() + 10
+        }
+      });
+      expect(resAfterRestart.statusCode).toBe(200);
+      expect(resAfterRestart.json<SaveSyncResponseDTO>().revision).toBeGreaterThanOrEqual(5);
+    } finally {
+      await restartedApp.close();
+    }
+  });
 });

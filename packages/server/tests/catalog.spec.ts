@@ -106,4 +106,39 @@ describe('Seam: ROM Catalog Indexing & REST API (Ticket #02)', () => {
     expect(snes?.games.some((g) => g.fileName === '.DS_Store')).toBe(false);
     expect(catalog.some((c) => c.system === 'unknown_system')).toBe(false);
   });
+
+  it('should cache catalog when cacheTtlMs > 0 and invalidate on POST /api/catalog/rescan', async () => {
+    const cachedApp = buildApp({
+      romsDir: tempRomsDir,
+      savesDir: tempRomsDir,
+      cacheTtlMs: 30000
+    });
+    await cachedApp.ready();
+
+    try {
+      const firstRes = await cachedApp.inject({ method: 'GET', url: '/api/catalog' });
+      expect(firstRes.statusCode).toBe(200);
+      const firstSnes = firstRes.json<SystemCatalogDTO[]>().find((c) => c.system === 'snes');
+      expect(firstSnes?.gamesCount).toBe(4);
+
+      // Add a new ROM on disk while cache is warm
+      await fs.writeFile(path.join(tempRomsDir, 'snes', 'EarthBound (USA).sfc'), Buffer.alloc(1024));
+
+      const cachedRes = await cachedApp.inject({ method: 'GET', url: '/api/catalog' });
+      expect(cachedRes.statusCode).toBe(200);
+      const cachedSnes = cachedRes.json<SystemCatalogDTO[]>().find((c) => c.system === 'snes');
+      expect(cachedSnes?.gamesCount).toBe(4);
+
+      // Trigger rescan
+      const rescanRes = await cachedApp.inject({ method: 'POST', url: '/api/catalog/rescan' });
+      expect(rescanRes.statusCode).toBe(200);
+      const rescannedSnes = rescanRes.json<SystemCatalogDTO[]>().find((c) => c.system === 'snes');
+      expect(rescannedSnes?.gamesCount).toBe(5);
+
+      const afterRescanGet = await cachedApp.inject({ method: 'GET', url: '/api/catalog' });
+      expect(afterRescanGet.json<SystemCatalogDTO[]>().find((c) => c.system === 'snes')?.gamesCount).toBe(5);
+    } finally {
+      await cachedApp.close();
+    }
+  });
 });

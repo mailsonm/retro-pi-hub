@@ -10,4 +10,10 @@ export async function catalogRoutes(app: FastifyInstance, options: CatalogRoutes
     const catalog = await options.catalogService.getCatalog();
     return reply.status(200).send(catalog);
   });
+
+  app.post('/api/catalog/rescan', async (_request, reply) => {
+    options.catalogService.invalidateCache();
+    const catalog = await options.catalogService.getCatalog();
+    return reply.status(200).send(catalog);
+  });
 }

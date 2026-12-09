@@ -4,10 +4,14 @@ import {
   isValidSystem,
   validateSaveSyncRequest,
   validateSignalingMessage,
+  canonicalRomStem,
+  isValidSlotName,
   RomItemDTO,
   SystemCatalogDTO,
   SaveSyncRequestDTO,
   SaveSyncResponseDTO,
+  SavePromoteRequestDTO,
+  SavePromoteResponseDTO,
   TvLockStatusDTO,
   SignalingMessage
 } from '../src/index.js';
@@ -109,6 +113,56 @@ describe('Shared Domain Contracts & DTOs', () => {
       };
       expect(status.isLocked).toBe(true);
       expect(status.activeOnTv).toBe(true);
+    });
+
+    it('should strip path and known ROM extensions in canonicalRomStem case-insensitively', () => {
+      expect(canonicalRomStem('Super Mario World (USA).sfc')).toBe('Super Mario World (USA)');
+      expect(canonicalRomStem('roms/snes/Chrono Trigger (USA).SMC')).toBe('Chrono Trigger (USA)');
+      expect(canonicalRomStem('C:\\roms\\gba\\Pokemon Emerald.Gba')).toBe('Pokemon Emerald');
+      expect(canonicalRomStem('Super.Mario.World.zip')).toBe('Super.Mario.World');
+      expect(canonicalRomStem('Final Fantasy VII.PBP')).toBe('Final Fantasy VII');
+      expect(canonicalRomStem('Mario Kart 64.z64')).toBe('Mario Kart 64');
+      expect(canonicalRomStem('New Super Mario Bros.NDS')).toBe('New Super Mario Bros');
+      expect(canonicalRomStem('God of War.cso')).toBe('God of War');
+      expect(canonicalRomStem('Super Mario World (USA)')).toBe('Super Mario World (USA)');
+      expect(canonicalRomStem('game.v1.2')).toBe('game.v1.2');
+    });
+
+    it('should validate slot names with isValidSlotName', () => {
+      expect(isValidSlotName('tv_shared')).toBe(true);
+      expect(isValidSlotName('user1')).toBe(true);
+      expect(isValidSlotName('Player-2_Slot')).toBe(true);
+      expect(isValidSlotName('a'.repeat(32))).toBe(true);
+
+      expect(isValidSlotName('')).toBe(false);
+      expect(isValidSlotName('a'.repeat(33))).toBe(false);
+      expect(isValidSlotName('user.1')).toBe(false);
+      expect(isValidSlotName('../evil')).toBe(false);
+      expect(isValidSlotName('slot/1')).toBe(false);
+      expect(isValidSlotName('slot 1')).toBe(false);
+    });
+
+    it('should accept optional baseSha256 in SaveSyncRequestDTO and shape SavePromote DTOs', () => {
+      const syncReq: SaveSyncRequestDTO = {
+        system: 'snes',
+        romName: 'Super Mario World (USA).sfc',
+        slot: 'tv_shared',
+        sramBase64: Buffer.from('sram').toString('base64'),
+        sha256: 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855',
+        baseSha256: 'a'.repeat(64),
+        timestamp: Date.now()
+      };
+      expect(validateSaveSyncRequest(syncReq).valid).toBe(true);
+
+      const promoteReq: SavePromoteRequestDTO = { sourceSlot: 'user_1' };
+      const promoteRes: SavePromoteResponseDTO = {
+        success: true,
+        promotedFrom: 'user_1',
+        sha256: 'b'.repeat(64),
+        savedAt: new Date().toISOString()
+      };
+      expect(promoteReq.sourceSlot).toBe('user_1');
+      expect(promoteRes.success).toBe(true);
     });
   });
 

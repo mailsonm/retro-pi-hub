@@ -18,6 +18,9 @@ export interface AppOptions {
   emulatorJsDir?: string;
   clientDistDir?: string;
   tvLockFilePath?: string;
+  checkPidLiveness?: boolean;
+  isProcessAlive?: (pid: number) => boolean;
+  cacheTtlMs?: number;
 }
 
 export function buildApp(options: AppOptions): FastifyInstance {
@@ -55,13 +58,16 @@ export function buildApp(options: AppOptions): FastifyInstance {
   // Services
   const catalogService = new CatalogService({
     romsDir: options.romsDir,
-    savesDir: options.savesDir
+    savesDir: options.savesDir,
+    cacheTtlMs: options.cacheTtlMs ?? 0
   });
 
   const romStreamService = new RomStreamService(options.romsDir);
 
   const tvLockService = new TvLockService({
-    lockFilePath: options.tvLockFilePath
+    lockFilePath: options.tvLockFilePath,
+    checkPidLiveness: options.checkPidLiveness ?? false,
+    isProcessAlive: options.isProcessAlive
   });
 
   const saveSyncService = new SaveSyncService(options.savesDir || options.romsDir);

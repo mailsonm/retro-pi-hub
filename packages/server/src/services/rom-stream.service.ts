@@ -60,9 +60,9 @@ export class RomStreamService {
       };
     }
 
-    // Parse Range header: bytes=start-end
+    // Parse Range header: bytes=start-end or suffix bytes=-N
     const match = rangeHeader.match(/^bytes=(\d*)-(\d*)$/);
-    if (!match) {
+    if (!match || (!match[1] && !match[2]) || totalSize === 0) {
       return {
         statusCode: 416,
         headers: {
@@ -71,8 +71,25 @@ export class RomStreamService {
       };
     }
 
-    let start = match[1] ? parseInt(match[1], 10) : 0;
-    let end = match[2] ? parseInt(match[2], 10) : totalSize - 1;
+    let start: number;
+    let end: number;
+
+    if (!match[1]) {
+      const suffix = parseInt(match[2], 10);
+      if (suffix <= 0) {
+        return {
+          statusCode: 416,
+          headers: {
+            'Content-Range': `bytes */${totalSize}`
+          }
+        };
+      }
+      start = Math.max(0, totalSize - suffix);
+      end = totalSize - 1;
+    } else {
+      start = parseInt(match[1], 10);
+      end = match[2] ? Math.min(parseInt(match[2], 10), totalSize - 1) : totalSize - 1;
+    }
 
     if (start >= totalSize || end >= totalSize || start > end) {
       return {

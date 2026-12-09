@@ -11,18 +11,32 @@ import { GamelistParserService } from './gamelist-parser.service.js';
 export interface CatalogServiceOptions {
   romsDir: string;
   savesDir?: string;
+  cacheTtlMs?: number;
 }
 
 export class CatalogService {
   private readonly romsDir: string;
   private readonly savesDir: string;
+  private readonly cacheTtlMs: number;
+  private cachedCatalog: SystemCatalogDTO[] | null = null;
+  private cacheExpiresAt = 0;
 
   constructor(options: CatalogServiceOptions) {
     this.romsDir = options.romsDir;
     this.savesDir = options.savesDir || options.romsDir;
+    this.cacheTtlMs = options.cacheTtlMs ?? 0;
+  }
+
+  invalidateCache(): void {
+    this.cachedCatalog = null;
+    this.cacheExpiresAt = 0;
   }
 
   async getCatalog(): Promise<SystemCatalogDTO[]> {
+    if (this.cacheTtlMs > 0 && this.cachedCatalog !== null && Date.now() < this.cacheExpiresAt) {
+      return this.cachedCatalog;
+    }
+
     const catalog: SystemCatalogDTO[] = [];
 
     let entries: string[];
@@ -177,6 +191,11 @@ export class CatalogService {
         gamesCount: games.length,
         games
       });
+    }
+
+    if (this.cacheTtlMs > 0) {
+      this.cachedCatalog = catalog;
+      this.cacheExpiresAt = Date.now() + this.cacheTtlMs;
     }
 
     return catalog;

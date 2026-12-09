@@ -94,4 +94,47 @@ describe('Seam: HTTP Range Resumable ROM Streaming (Ticket #03)', () => {
 
     expect([400, 403, 404]).toContain(response.statusCode);
   });
+
+  it('GET /api/roms/:system/:rom with suffix Range bytes=-100 should return last 100 bytes', async () => {
+    const response = await app.inject({
+      method: 'GET',
+      url: '/api/roms/snes/super-mario.sfc',
+      headers: {
+        range: 'bytes=-100'
+      }
+    });
+
+    expect(response.statusCode).toBe(206);
+    expect(response.headers['content-range']).toBe(`bytes 924-1023/${dummyRomSize}`);
+    expect(response.headers['content-length']).toBe('100');
+    expect(response.rawPayload).toEqual(dummyBuffer.subarray(924, 1024));
+  });
+
+  it('GET /api/roms/:system/:rom with oversized suffix Range bytes=-5000 should clamp to start=0', async () => {
+    const response = await app.inject({
+      method: 'GET',
+      url: '/api/roms/snes/super-mario.sfc',
+      headers: {
+        range: 'bytes=-5000'
+      }
+    });
+
+    expect(response.statusCode).toBe(206);
+    expect(response.headers['content-range']).toBe(`bytes 0-1023/${dummyRomSize}`);
+    expect(response.headers['content-length']).toBe('1024');
+    expect(response.rawPayload).toEqual(dummyBuffer);
+  });
+
+  it('GET /api/roms/:system/:rom with bare bytes=- should return 416', async () => {
+    const response = await app.inject({
+      method: 'GET',
+      url: '/api/roms/snes/super-mario.sfc',
+      headers: {
+        range: 'bytes=-'
+      }
+    });
+
+    expect(response.statusCode).toBe(416);
+    expect(response.headers['content-range']).toBe(`bytes */${dummyRomSize}`);
+  });
 });

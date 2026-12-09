@@ -107,4 +107,106 @@ describe('Seam: Active TV Session Lock Detector (Ticket #04)', () => {
     expect(activeRes.json().active).toBe(true);
     expect(activeRes.json().session.romName).toBe('Super Mario World');
   });
+
+  it('should treat lock as stale when checkPidLiveness is true and PID is dead', async () => {
+    const livenessApp = buildApp({
+      romsDir: tempDir,
+      savesDir: tempDir,
+      tvLockFilePath: lockFilePath,
+      checkPidLiveness: true,
+      isProcessAlive: (pid) => pid === 9999
+    });
+    await livenessApp.ready();
+
+    try {
+      await fs.writeFile(
+        lockFilePath,
+        JSON.stringify({
+          system: 'snes',
+          romName: 'Super Mario World',
+          pid: 4321,
+          startedAt: '2026-09-27T12:00:00.000Z'
+        })
+      );
+
+      const staleLockRes = await livenessApp.inject({
+        method: 'GET',
+        url: '/api/saves/snes/Super%20Mario%20World/lock-status'
+      });
+      expect(staleLockRes.statusCode).toBe(200);
+      expect(staleLockRes.json<TvLockStatusDTO>()).toEqual({
+        isLocked: false,
+        activeOnTv: false
+      });
+
+      const staleGlobalRes = await livenessApp.inject({
+        method: 'GET',
+        url: '/api/saves/tv_lock_status'
+      });
+      expect(staleGlobalRes.statusCode).toBe(200);
+      expect(staleGlobalRes.json()).toEqual({ active: false });
+
+      // Live PID should remain locked
+      await fs.writeFile(
+        lockFilePath,
+        JSON.stringify({
+          system: 'snes',
+          romName: 'Super Mario World',
+          pid: 9999,
+          startedAt: '2026-09-27T12:00:00.000Z'
+        })
+      );
+
+      const liveLockRes = await livenessApp.inject({
+        method: 'GET',
+        url: '/api/saves/snes/Super%20Mario%20World/lock-status'
+      });
+      expect(liveLockRes.statusCode).toBe(200);
+      expect(liveLockRes.json<TvLockStatusDTO>().isLocked).toBe(true);
+    } finally {
+      await livenessApp.close();
+    }
+  });
+
+  it('should check real process liveness by default when checkPidLiveness is true', async () => {
+    const realLivenessApp = buildApp({
+      romsDir: tempDir,
+      savesDir: tempDir,
+      tvLockFilePath: lockFilePath,
+      checkPidLiveness: true
+    });
+    await realLivenessApp.ready();
+
+    try {
+      await fs.writeFile(
+        lockFilePath,
+        JSON.stringify({
+          system: 'snes',
+          romName: 'Super Mario World',
+          pid: process.pid
+        })
+      );
+      const aliveRes = await realLivenessApp.inject({
+        method: 'GET',
+        url: '/api/saves/snes/Super%20Mario%20World/lock-status'
+      });
+      expect(aliveRes.json<TvLockStatusDTO>().isLocked).toBe(true);
+
+      await fs.writeFile(
+        lockFilePath,
+        JSON.stringify({
+          system: 'snes',
+          romName: 'Super Mario World',
+          pid: 2147483640
+        })
+      );
+      const deadRes = await realLivenessApp.inject({
+        method: 'GET',
+        url: '/api/saves/snes/Super%20Mario%20World/lock-status'
+      });
+      expect(deadRes.json<TvLockStatusDTO>().isLocked).toBe(false);
+    } finally {
+      await realLivenessApp.close();
+    }
+  });
 });
